@@ -9,7 +9,8 @@ const OPT = {
   timeOfDay: ['早朝', '朝', '昼', '午後', '夕方'],
   stance: ['レギュラー', 'グーフィー'],
   weather: ['晴れ', '晴れ時々くもり', 'くもり', '雨'],
-  size: ['ひざ', 'もも', '腰', '腹', '胸', '肩', '頭', '頭オーバー'],
+  sizeFt: ['<1 ft', '1–2 ft', '2–3 ft', '3–4 ft', '4–6 ft', '6+ ft'], // 波のサイズ（波の表面の高さ・体感）
+  size: ['ひざ', 'もも', '腰', '腹', '胸', '肩', '頭', '頭オーバー'], // 旧形式（2026-11以前の記録の表示・取り込み用）
   swellDir: ['北', '北東', '東', '南東', '南', '南西', '西', '北西'],
   wind: ['オフショア', 'サイド', 'オンショア'],
   windStr: ['無風', '弱い', 'ふつう', '強い'],
@@ -180,7 +181,8 @@ const form = $('form');
 document.querySelectorAll('[data-chips]').forEach(el => {
   // 保存する値（value）は日本語や数字のまま。見える文字（span）だけ選んだ言語にする
   const k = el.dataset.chips, lv = LEVEL[k], arr = lv || OPT[k];
-  el.innerHTML = arr.map((v, i) => `<label><input type="radio" name="${k}" value="${lv ? i + 1 : esc(v)}"><span>${esc(lv ? lvL(k, i + 1) : optL(v))}</span></label>`).join('');
+  const hint = v => TX._hint?.[v] ? `<small>${esc(TX._hint[v])}</small>` : ''; // 選択肢の目安（波サイズの体の高さなど）
+  el.innerHTML = arr.map((v, i) => `<label><input type="radio" name="${k}" value="${lv ? i + 1 : esc(v)}"><span>${esc(lv ? lvL(k, i + 1) : optL(v))}${lv ? '' : hint(v)}</span></label>`).join('');
 });
 document.querySelectorAll('[data-multi]').forEach(el => {
   const k = el.dataset.multi;
@@ -202,8 +204,8 @@ form.addEventListener('click', e => {
 });
 
 const TEXTS = ['date', 'start', 'end', 'spot', 'board', 'forecast', 'theme', 'longest', 'newSkill', 'growth', 'next', 'memo', 'body', 'english'];
-const NUMS = ['period', 'takeoffs', 'caught', 'rides'];
-const RADIOS = ['timeOfDay', 'stance', 'weather', 'size', 'swellDir', 'wind', 'windStr', 'tide', 'waveType', 'ach', 'paddle', 'rate'];
+const NUMS = ['period', 'takeoffs', 'caught', 'rides', 'longestSec'];
+const RADIOS = ['timeOfDay', 'stance', 'weather', 'sizeFt', 'swellDir', 'wind', 'windStr', 'tide', 'waveType', 'ach', 'paddle', 'rate'];
 const LEVELS = ['ach', 'paddle', 'rate'];
 function readForm() {
   const rec = {};
@@ -259,7 +261,7 @@ form.addEventListener('submit', async e => {
   const old = editing ? items.find(x => x.id === editing) : null;
   const rec = { ...readForm(), id: editing || undefined, updated: Date.now() };
   if (old?.advice) rec.advice = old.advice;
-  for (const k of ['seedId', 'dateNote']) if (old?.[k]) rec[k] = old[k];
+  for (const k of ['seedId', 'dateNote', 'size']) if (old?.[k]) rec[k] = old[k]; // size は旧形式。フォームにはもう無いので引き継ぐ
   if (!rec.date || !rec.spot) { toast(t('needDateSpot')); return; }
   const withCoach = e.submitter?.dataset.coach === '1';
   const btns = [$('saveBtn'), $('saveCoach')]; btns.forEach(b => b.disabled = true);
@@ -335,12 +337,12 @@ function logHtml(x) {
   const L = (label, v) => v ? `<p class="line"><small>${label}</small>${esc(v)}</p>` : '';
   const del = confirmId === x.id;
   return `<article class="log" id="log-${esc(x.id)}"><div class="when"><b>${d.getMonth() + 1}/${d.getDate()}</b><span>(${DOW[d.getDay()]}) ${esc(time)}</span></div>
-  <div><h3>${esc(x.spot)}${x.size ? `<span class="pill">${esc(optL(x.size))}</span>` : ''}${wt}</h3>
+  <div><h3>${esc(x.spot)}${x.sizeFt || x.size ? `<span class="pill">${esc(x.sizeFt || optL(x.size))}</span>` : ''}${wt}</h3>
   ${x.dateNote ? `<p class="note">※ ${esc(x.dateNote)}</p>` : ''}
   ${meta ? `<p class="meta">${meta}</p>` : ''}
   ${counts ? `<p class="meta">${esc(counts)}${x.paddle ? ' · ' + esc(t('paddleOf', { s: lvL('paddle', x.paddle) })) : ''}</p>` : ''}
   ${x.theme ? `<p class="line"><small>${t('themeL')}</small>${esc(x.theme)}${x.ach ? `<span class="tag">${esc(lvL('ach', x.ach))}</span>` : ''}</p>` : ''}
-  ${L(t('longestL'), x.longest)}${x.falls?.length ? L(t('fallsL'), x.falls.map(optL).join(t('listSep'))) : ''}
+  ${L(t('longestL'), [x.longestSec ? t('sec', { n: x.longestSec }) : '', x.longest].filter(Boolean).join(' · '))}${x.falls?.length ? L(t('fallsL'), x.falls.map(optL).join(t('listSep'))) : ''}
   ${L(t('newSkillL'), x.newSkill)}${L(t('growthL'), x.growth)}${L(t('nextL'), x.next)}
   ${x.memo ? `<p class="memo">${esc(x.memo)}</p>` : ''}
   ${x.body ? `<p class="body">${esc(t('bodyL', { s: x.body }))}</p>` : ''}
@@ -405,10 +407,10 @@ new ResizeObserver(drawWave).observe(fig);
 // 1回分の記録を「項目名：値」の形にまとめる（項目名・選択肢は選んだ言語で。空の項目は省く）
 const brief = r => {
   const o = [['date', r.date + (r.dateNote ? ` (${r.dateNote})` : '')], ['time', r.start ? `${r.start}–${r.end || ''}` : optL(r.timeOfDay || '')],
-    ['spot', r.spot], ['board', r.board], ['stance', optL(r.stance || '')], ['weather', optL(r.weather || '')], ['size', optL(r.size || '')],
+    ['spot', r.spot], ['board', r.board], ['stance', optL(r.stance || '')], ['weather', optL(r.weather || '')], ['size', r.sizeFt || optL(r.size || '')],
     ['swellDir', optL(r.swellDir || '')], ['period', r.period], ['wind', [r.wind, r.windStr].filter(Boolean).map(optL).join(' ')], ['tide', optL(r.tide || '')],
     ['forecast', r.forecast], ['theme', r.theme], ['ach', r.ach ? `${r.ach}/5 (${lvL('ach', r.ach)})` : ''], ['takeoffs', r.takeoffs], ['caught', r.caught],
-    ['rides', r.rides], ['waveType', optL(r.waveType || '')], ['paddle', r.paddle ? lvL('paddle', r.paddle) : ''], ['longest', r.longest],
+    ['rides', r.rides], ['waveType', optL(r.waveType || '')], ['paddle', r.paddle ? lvL('paddle', r.paddle) : ''], ['longest', [r.longestSec ? t('sec', { n: r.longestSec }) : '', r.longest].filter(Boolean).join(' · ')],
     ['falls', (r.falls || []).map(optL).join(t('listSep'))], ['newSkill', r.newSkill], ['growth', r.growth], ['next', r.next], ['memo', r.memo],
     ['body', r.body], ['english', r.english], ['rate', r.rate ? r.rate + '/5' : '']];
   const out = {};
@@ -611,10 +613,10 @@ ${pt('impRules', { today: today() })}
 ${pt('impFormat')}
 {"sessions":[{
  "date":"${d('date')}", "dateNote":"${d('dateNote')}", "start":"${d('start')}", "end":"${d('end')}", "timeOfDay":"${ch('timeOfDay')}",
- "spot":"${d('spot')}", "board":"${d('board')}", "stance":"${ch('stance')}", "weather":"${ch('weather')}", "size":"${ch('size')}",
+ "spot":"${d('spot')}", "board":"${d('board')}", "stance":"${ch('stance')}", "weather":"${ch('weather')}", "sizeFt":"${ch('sizeFt')}",
  "swellDir":"${ch('swellDir')}", "period":"${d('period')}", "wind":"${ch('wind')}", "windStr":"${ch('windStr')}", "tide":"${ch('tide')}", "forecast":"${d('forecast')}",
  "theme":"${d('theme')}", "ach":"${d('ach')}", "takeoffs":"${d('takeoffs')}", "caught":"${d('caught')}", "rides":"${d('rides')}",
- "waveType":"${ch('waveType')} ${d('waveTypeNote')}", "paddle":"${d('paddle')}", "longest":"${d('longest')}",
+ "waveType":"${ch('waveType')} ${d('waveTypeNote')}", "paddle":"${d('paddle')}", "longestSec":"${d('longestSec')}", "longest":"${d('longest')}",
  "falls":["${d('falls')}: ${ch('falls')}"], "newSkill":"${d('newSkill')}", "growth":"${d('growth')}", "next":"${d('next')}",
  "memo":"${d('memo')}", "body":"${d('body')}", "english":"${d('english')}", "rate":"${d('rate')}"
 }],
@@ -637,9 +639,11 @@ function cleanImport(o) {
     for (const k of ['dateNote', 'spot', 'board', 'period', 'forecast', 'theme', 'longest', 'newSkill', 'growth', 'next', 'memo', 'body', 'english']) if (txt(s[k])) r[k] = txt(s[k]);
     for (const k of ['start', 'end']) if (hhmm(s[k])) r[k] = hhmm(s[k]);
     if (r.start && r.end) r.mins = minutesBetween(r.start, r.end);
-    for (const k of ['takeoffs', 'caught', 'rides']) if (txt(s[k]) && Number.isFinite(+s[k])) r[k] = Math.max(0, Math.round(+s[k]));
+    for (const k of ['takeoffs', 'caught', 'rides', 'longestSec']) if (txt(s[k]) && Number.isFinite(+s[k])) r[k] = Math.max(0, Math.round(+s[k]));
     for (const k of ['ach', 'paddle', 'rate']) { const n = Math.round(+s[k]); if (n >= 1 && n <= 5) r[k] = n; }
     for (const k of ['timeOfDay', 'stance', 'weather', 'size', 'swellDir', 'wind', 'windStr', 'tide', 'waveType']) { const v = optBack(s[k]); if (OPT[k].includes(v)) r[k] = v; }
+    // ft の書き方の揺れ（2-3ft、2 - 3 feet など）をそろえる
+    const ft = txt(s.sizeFt).replace(/\s*[-~〜]\s*/, '–').replace(/\s*(ft|feet)?\.?$/i, ' ft'); if (OPT.sizeFt.includes(ft)) r.sizeFt = ft;
     const falls = (Array.isArray(s.falls) ? s.falls : []).map(optBack).filter(v => OPT.falls.includes(v)); if (falls.length) r.falls = falls;
     if (Object.keys(r).length > 1 || r.date) out.sessions.push(r);
   }
@@ -708,8 +712,8 @@ $('impLoad').addEventListener('click', () => {
 $('impPreview').addEventListener('click', e => { if (e.target.id === 'impSave') saveImport(); });
 $('copyCsv').addEventListener('click', async () => {
   // 見出しは選んだ言語。選択肢も表示名にする（数字の項目はそのまま）
-  const cols = ['date', 'start', 'end', 'timeOfDay', 'spot', 'board', 'stance', 'weather', 'size', 'swellDir', 'period', 'wind', 'windStr', 'tide', 'forecast',
-    'theme', 'ach', 'takeoffs', 'caught', 'rides', 'waveType', 'paddle', 'longest', 'falls', 'newSkill', 'growth', 'next', 'memo', 'body', 'english', 'rate'];
+  const cols = ['date', 'start', 'end', 'timeOfDay', 'spot', 'board', 'stance', 'weather', 'sizeFt', 'size', 'swellDir', 'period', 'wind', 'windStr', 'tide', 'forecast',
+    'theme', 'ach', 'takeoffs', 'caught', 'rides', 'waveType', 'paddle', 'longestSec', 'longest', 'falls', 'newSkill', 'growth', 'next', 'memo', 'body', 'english', 'rate'];
   const c = v => '"' + String(Array.isArray(v) ? v.map(optL).join(t('listSep')) : optL(v ?? '')).replace(/"/g, '""') + '"';
   const csv = [cols.map(fld).join(','), ...sorted().map(r => cols.map(k => c(r[k])).join(','))].join('\n');
   try { await navigator.clipboard.writeText(csv); toast(t('csvCopied')); } catch (e) { toast(t('copyFail')); }

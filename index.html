@@ -79,6 +79,7 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
 .chips label{position:relative}
 .chips input{position:absolute;opacity:0;inset:0;margin:0}
 .chips span{display:inline-flex;align-items:center;min-height:42px;padding:0 13px;border-radius:999px;background:var(--chip);border:1px solid var(--line);font-size:15px;white-space:nowrap;font-weight:500;color:var(--ink)}
+.chips span small{margin-left:6px;font-size:12px;font-weight:500;opacity:.75}
 .chips input:checked+span{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700}
 .chips.lv input:checked+span{background:var(--coral);border-color:var(--coral)}
 .chips input:focus-visible+span{outline:3px solid var(--coral);outline-offset:2px}
@@ -253,7 +254,7 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
 
         <details class="grp" open><summary data-i18n="gCond">コンディション</summary><div class="gbody">
           <fieldset><legend data-i18n="weather">天気</legend><div class="chips" data-chips="weather"></div></fieldset>
-          <fieldset><legend data-i18n="size">波のサイズ（体感）</legend><div class="chips" data-chips="size"></div></fieldset>
+          <fieldset><legend data-i18n="size">波のサイズ（体感）</legend><div class="chips" data-chips="sizeFt"></div></fieldset>
           <fieldset><legend data-i18n="swellDir">うねりの向き（どこから来たか）</legend><div class="chips" data-chips="swellDir"></div></fieldset>
           <div class="row">
             <label class="f"><span data-i18n="period">周期（秒）</span><input type="number" name="period" min="0" max="30" inputmode="numeric" placeholder="例：12" data-i18n-ph="periodPh"></label>
@@ -278,6 +279,7 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
           </div>
           <fieldset><legend data-i18n="waveType">乗った波の種類（A＝崩れる前／B＝白波）</legend><div class="chips" data-chips="waveType"></div></fieldset>
           <fieldset><legend data-i18n="paddle">パドリングの感覚</legend><div class="chips" data-chips="paddle"></div></fieldset>
+          <label class="f"><span data-i18n="longestSec">いちばん長く乗れた波（秒）</span><input type="number" name="longestSec" min="0" max="120" inputmode="numeric" placeholder="例：8" data-i18n-ph="longestSecPh"></label>
           <label class="f"><span data-i18n="longest">いちばん長く乗れた波</span><textarea name="longest" placeholder="例：早めにパドルを始めたら、波が大きくなるところで滑り出せた" data-i18n-ph="longestPh"></textarea></label>
           <fieldset><legend data-i18n="falls">落ちた・失敗した原因（いくつでも）</legend><div class="chips" data-multi="falls"></div></fieldset>
         </div></details>
