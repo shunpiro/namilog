@@ -24,7 +24,16 @@ const LEVEL = { // 1〜5の段階で保存するもの
   rate: ['★', '★★', '★★★', '★★★★', '★★★★★'],
 };
 const PRESET_THEMES = ['座ったまま方向転換', 'パドルで波をキャッチ', '波選び（A/B）', 'テイクオフのタイミング', '寝る位置', '立つ位置と体重', '立った後の加速', 'パーリングしない', '横に滑る'];
-const PRESET_SPOTS = ['Canoes', "Queen's", 'Populars', 'Publics', 'Ala Moana Bowls', 'Kewalos', 'Diamond Head'];
+// 最初から入っているポイント：名前・エリア・座標（出典：OpenStreetMap。approx は近くの公園の位置＝おおよそ）
+const SPOTS = [
+  { name: 'Canoes', area: 'Waikīkī', lat: 21.2737, lng: -157.8277 },
+  { name: "Queen's", area: 'Waikīkī', lat: 21.2726, lng: -157.8264 },
+  { name: 'Populars', area: 'Waikīkī', lat: 21.2724, lng: -157.8327 },
+  { name: 'Publics', area: 'Waikīkī', lat: 21.2678, lng: -157.8253 },
+  { name: 'Ala Moana Bowls', area: 'Ala Moana', lat: 21.2804, lng: -157.8445 },
+  { name: 'Kewalos', area: 'Kaka‘ako', lat: 21.2912, lng: -157.8576, approx: true },
+  { name: 'Diamond Head', area: 'Diamond Head', lat: 21.2559, lng: -157.8049, approx: true },
+];
 const DEFAULT_MODEL = 'gemini-3.5-flash';
 
 /* ② 便利な道具 */
@@ -77,7 +86,7 @@ function setStatus(t, bad) { $('status').className = 'status' + (bad ? ' bad' : 
 /* アプリの「状態」 */
 let sb = null, user = null, items = [], profile = {}, editing = null, confirmId = null;
 let formMedia = [], origMedia = [], urlCache = {}, coachBusy = {}, coachErr = {}, openAdv = new Set(), pasteOpen = null;
-let lastDeleted = null, toastT = 0;
+let lastDeleted = null, toastT = 0, loaded = false; // loaded：記録とプロフィールを読み込み終えたか
 
 /* ③ ログインとデータ保存（Supabase）
    sessions テーブル：1回のセッション = 1行。中身は data（JSON）にまとめて入れる
@@ -89,7 +98,8 @@ async function loadAll() {
   ]);
   if (s.error) throw s.error;
   items = s.data.map(r => ({ id: r.id, ...r.data, date: r.date }));
-  profile = p.data?.data || {};
+  if (p.error) throw p.error; // プロフィールだけ読めなかったとき、空で上書きしないように止める
+  profile = p.data?.data || {}; loaded = true;
   await signMedia(items.flatMap(x => x.media || []));
 }
 async function saveRec(rec) {
@@ -109,6 +119,7 @@ async function deleteRec(id) {
   items = items.filter(x => x.id !== id);
 }
 async function saveProfile(p) {
+  if (!loaded) throw new Error(t('notLoaded')); // 読み込む前に保存すると、元のプロフィールが消えてしまう
   const { error } = await sb.from('profile').upsert({ user_id: user.id, data: p });
   if (error) throw error;
   profile = p;
@@ -223,6 +234,26 @@ function fillForm(rec) {
   for (const k of RADIOS) { if (rec[k] == null) continue; const r = form.querySelector(`input[name=${k}][value="${CSS.escape(String(rec[k]))}"]`); if (r) r.checked = true; }
   for (const v of rec.falls || []) { const c = form.querySelector(`input[name=falls][value="${CSS.escape(v)}"]`); if (c) c.checked = true; }
 }
+// ポイントとボードの「選ぶだけ」ボタン ― 登録したもの＋記録で使ったもの（＋最初からあるポイント）を並べる
+const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+const uniqName = a => a.filter((v, i) => v && a.findIndex(w => sameName(v, w)) === i);
+const mySpots = () => profile.mySpots || [], myBoards = () => profile.boards || [];
+function drawPicks() {
+  const all = sorted();
+  const list = { spot: uniqName([...mySpots().map(s => s.name), ...all.map(x => x.spot), ...SPOTS.map(s => s.name)]).slice(0, 14),
+    board: uniqName([...myBoards(), ...all.map(x => x.board)]).slice(0, 8) };
+  for (const k of ['spot', 'board']) $(k + 'Picks').innerHTML = list[k].map(v => `<button type="button" data-pick="${k}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
+  markPicks();
+}
+function markPicks() { // いま入力されているものに色をつける
+  form.querySelectorAll('[data-pick]').forEach(b => { const on = sameName(form[b.dataset.pick].value, b.dataset.v); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+}
+form.addEventListener('click', e => {
+  const b = e.target.closest('[data-pick]'); if (!b) return;
+  const inp = form[b.dataset.pick]; inp.value = sameName(inp.value, b.dataset.v) ? '' : b.dataset.v; // もう一度押すと解除
+  markPicks(); saveDraft();
+});
+form.addEventListener('input', e => { if (e.target.name === 'spot' || e.target.name === 'board') markPicks(); });
 const DRAFT = 'namilog-draft';
 function saveDraft() { if (form.hidden || editing) return; store.set(DRAFT, JSON.stringify(readForm())); }
 form.addEventListener('input', saveDraft); form.addEventListener('change', saveDraft);
@@ -234,10 +265,10 @@ function openForm(rec) {
   const d = new Date();
   const base = rec || draft || {
     date: today(), start: `${pad(d.getHours())}:${pad(Math.floor(d.getMinutes() / 15) * 15)}`,
-    spot: last?.spot || '', board: last?.board || '', stance: last?.stance || (/グーフィー/.test(profile.stance || '') ? 'グーフィー' : 'レギュラー'),
+    spot: last?.spot || '', board: last?.board || myBoards()[0] || '', stance: last?.stance || (/グーフィー/.test(profile.stance || '') ? 'グーフィー' : 'レギュラー'),
     theme: last?.next || last?.theme || '', takeoffs: 0, caught: 0, rides: 0,
   };
-  fillForm(base);
+  fillForm(base); drawPicks();
   origMedia = rec?.media ? [...rec.media] : []; formMedia = [...(base.media || [])];
   drawFormMedia();
   form.hidden = false; $('openForm').hidden = true; $('homework').hidden = true;
@@ -300,8 +331,8 @@ function render() {
     .map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join('');
   const hw = all.find(x => x.next);
   $('homework').innerHTML = hw && hw === all[0] ? `<div class="hw"><small>${esc(t('prevHw', { d: md(hw.date), s: hw.spot }))}</small><b>${esc(hw.next)}</b></div>` : '';
-  $('spotList').innerHTML = uniq([...all.map(x => x.spot), ...PRESET_SPOTS]).map(s => `<option value="${esc(s)}">`).join('');
-  $('boardList').innerHTML = uniq(all.map(x => x.board)).map(s => `<option value="${esc(s)}">`).join('');
+  $('spotList').innerHTML = uniq([...mySpots().map(s => s.name), ...all.map(x => x.spot), ...SPOTS.map(s => s.name)]).map(s => `<option value="${esc(s)}">`).join('');
+  $('boardList').innerHTML = uniq([...myBoards(), ...all.map(x => x.board)]).map(s => `<option value="${esc(s)}">`).join('');
   $('themeList').innerHTML = uniq([...all.map(x => x.theme), ...THEMES]).map(s => `<option value="${esc(s)}">`).join('');
 
   const q = $('q').value.trim().toLowerCase();
@@ -583,6 +614,7 @@ const PF = ['level', 'spots', 'stance', 'board', 'waveAB', 'canDo', 'issues', 'g
 function openSettings() {
   $('gKey').value = store.get('namilog-gkey'); $('gModel').value = store.get('namilog-gmodel') || DEFAULT_MODEL; $('gMsg').textContent = '';
   const f = $('profileForm'); for (const k of PF) f[k].value = profile[k] || '';
+  drawPlaces();
   $('whoami').textContent = user ? t('loggedInAs', { e: user.email }) : '';
   $('settings').hidden = false; document.body.style.overflow = 'hidden';
 }
@@ -600,6 +632,39 @@ $('profileForm').addEventListener('submit', async e => {
   for (const k of PF) p[k] = f[k].value.trim();
   try { await saveProfile(p); toast(t('pfSaved')); } catch (err) { toast(t('saveFail', { e: err.message || 'error' })); }
 });
+/* ボードとポイントの登録 ― プロフィールの boards（名前の一覧）と mySpots（名前・エリア・座標）に保存する
+   消しても、これまでの記録に入っている名前は変わらない                                        */
+function drawPlaces() {
+  const row = (kind, i, name, sub) => `<li><span><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><button type="button" class="mini" data-rmplace="${kind}" data-i="${i}" aria-label="${esc(t('rmPlace', { n: name }))}">×</button></li>`;
+  $('boardRows').innerHTML = myBoards().map((b, i) => row('boards', i, b)).join('') || `<li class="note">${t('noBoards')}</li>`;
+  $('spotRows').innerHTML = mySpots().map((s, i) => row('mySpots', i, s.name, [s.area, s.lat != null ? `${s.lat}, ${s.lng}` : ''].filter(Boolean).join(' · '))).join('');
+  $('presetSpots').textContent = t('presetSpots', { s: SPOTS.map(s => s.name).join(t('listSep')) });
+}
+async function savePlaces(patch) { // 成功したら true
+  try { await saveProfile({ ...profile, ...patch }); drawPlaces(); render(); if (!form.hidden) drawPicks(); return true; }
+  catch (e) { toast(t('placeFail', { e: e.message || 'error' })); return false; }
+}
+$('boardForm').addEventListener('submit', async e => {
+  e.preventDefault(); const f = e.target, name = f.boardName.value.trim(); if (!name) return;
+  if (myBoards().some(b => sameName(b, name))) { toast(t('dupPlace')); return; }
+  if (await savePlaces({ boards: [...myBoards(), name] })) f.reset();
+});
+$('spotForm').addEventListener('submit', async e => {
+  e.preventDefault(); const f = e.target, name = f.spotName.value.trim(), area = f.spotArea.value.trim(), pos = f.spotPos.value.trim(); if (!name) return;
+  if ([...mySpots(), ...SPOTS].some(s => sameName(s.name, name))) { toast(t('dupPlace')); return; }
+  const s = { name }; if (area) s.area = area;
+  if (pos) { // 「21.27, -157.82」の形（地図アプリからコピーした座標）だけ受け付ける
+    const m = pos.match(/^\(?\s*(-?\d+(?:\.\d+)?)\s*[,、\s]\s*(-?\d+(?:\.\d+)?)\s*\)?$/);
+    if (!m || Math.abs(+m[1]) > 90 || Math.abs(+m[2]) > 180) { toast(t('badPos')); return; }
+    s.lat = +(+m[1]).toFixed(5); s.lng = +(+m[2]).toFixed(5);
+  }
+  if (await savePlaces({ mySpots: [...mySpots(), s] })) f.reset();
+});
+$('places').addEventListener('click', e => {
+  const b = e.target.closest('[data-rmplace]'); if (!b) return;
+  const k = b.dataset.rmplace; savePlaces({ [k]: (profile[k] || []).filter((_, i) => i !== +b.dataset.i) });
+});
+
 /* これまでの記録を取り込む ― アプリを使う前のメモを貼る → AIが記録の形に分ける → 確認して保存
    AIは「AIコーチ（Gemini）」でも「いつものAI（コピペ）」でもOK。書いていないことは空欄のまま */
 let impData = null, impDup = []; // AIが変換した結果（保存前の確認用）と「同じ日・同じ場所の記録がもうあるか」

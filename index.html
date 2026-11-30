@@ -80,6 +80,14 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
 .chips input{position:absolute;opacity:0;inset:0;margin:0}
 .chips span{display:inline-flex;align-items:center;min-height:42px;padding:0 13px;border-radius:999px;background:var(--chip);border:1px solid var(--line);font-size:15px;white-space:nowrap;font-weight:500;color:var(--ink)}
 .chips span small{margin-left:6px;font-size:12px;font-weight:500;opacity:.75}
+.picks{display:flex;flex-wrap:wrap;gap:7px}
+.picks button{min-height:42px;padding:0 13px;border-radius:999px;background:var(--chip);border:1px solid var(--line);font-size:15px;color:var(--ink);font-weight:400}
+.actions .btn{padding:0 10px}
+.picks button{white-space:nowrap}
+.picks button.on{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700}
+.places{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.places li{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.places small{display:block;color:var(--mute);font-size:12px}
 .chips input:checked+span{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700}
 .chips.lv input:checked+span{background:var(--coral);border-color:var(--coral)}
 .chips input:focus-visible+span{outline:3px solid var(--coral);outline-offset:2px}
@@ -245,9 +253,9 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
             <label class="f"><span data-i18n="end">終了</span><input type="time" name="end"></label>
           </div>
           <fieldset><legend data-i18n="timeOfDay">時間帯（時刻がわからないとき）</legend><div class="chips" data-chips="timeOfDay"></div></fieldset>
-          <div class="row2">
-            <label class="f"><span data-i18n="spot">ポイント</span><input type="text" name="spot" list="spotList" placeholder="例：Canoes" data-i18n-ph="spotPh" required></label>
-            <label class="f"><span data-i18n="board">ボード</span><input type="text" name="board" list="boardList" placeholder="例：10'0 ソフト" data-i18n-ph="boardPh"></label>
+          <div class="gbody" style="padding:0">
+            <div class="f"><label class="f"><span data-i18n="spot">ポイント</span><input type="text" name="spot" list="spotList" placeholder="例：Canoes" data-i18n-ph="spotPh" required></label><div class="picks" id="spotPicks"></div></div>
+            <div class="f"><label class="f"><span data-i18n="board">ボード</span><input type="text" name="board" list="boardList" placeholder="例：10'0 ソフト" data-i18n-ph="boardPh"></label><div class="picks" id="boardPicks"></div></div>
           </div>
           <fieldset><legend data-i18n="stance">スタンス</legend><div class="chips" data-chips="stance"></div></fieldset>
         </div></details>
@@ -358,6 +366,26 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
         <label class="f"><span data-i18n="pf_why">サーフィンへの思い</span><textarea name="why"></textarea></label>
         <button class="btn pri" type="submit" data-i18n="pfSave">プロフィールを保存</button>
       </form>
+    </section>
+
+    <section class="card" id="places">
+      <h2 data-i18n="placesTitle">ボードとポイント</h2>
+      <div class="gbody">
+        <p class="hint" data-i18n="placesHint">登録すると、記録のときに押すだけで選べます。</p>
+        <ul class="places" id="boardRows"></ul>
+        <form id="boardForm" class="gbody">
+          <label class="f"><span data-i18n="addBoard">ボードを足す</span><input type="text" name="boardName" required autocomplete="off" data-i18n-ph="boardPh"></label>
+          <button class="btn" type="submit" data-i18n="addBoardBtn">このボードを登録</button>
+        </form>
+        <ul class="places" id="spotRows"></ul>
+        <p class="hint" id="presetSpots"></p>
+        <form id="spotForm" class="gbody">
+          <label class="f"><span data-i18n="addSpot">ポイントを足す</span><input type="text" name="spotName" required autocomplete="off" data-i18n-ph="addSpotPh"></label>
+          <label class="f"><span data-i18n="spotArea">エリア（任意）</span><input type="text" name="spotArea" autocomplete="off" data-i18n-ph="spotAreaPh"></label>
+          <label class="f"><span data-i18n="spotPos">座標（任意）</span><input type="text" name="spotPos" autocomplete="off" data-i18n-ph="spotPosPh"></label>
+          <button class="btn" type="submit" data-i18n="addSpotBtn">このポイントを登録</button>
+        </form>
+      </div>
     </section>
 
     <section class="card">
