@@ -107,6 +107,10 @@ window.NAMILOG_I18N = {
       ach: ['Not yet', 'A little', 'Halfway', 'Almost', 'Nailed it!'],
       paddle: ['Exhausting', 'A bit heavy', 'Normal', 'Moving well', 'On fire'],
     },
+    // ポイント名・ボード名の表示用の言い換え（保存した文字は変えない）。_alias は丸ごと、_words は言葉ごと（長い言葉を先に）
+    _alias: { ワイキキ: 'Waikīkī', アラモアナ: 'Ala Moana', カカアコ: 'Kakaʻako', ダイヤモンドヘッド: 'Diamond Head', カネオヘ: 'Kāneʻohe', ノースショア: 'North Shore' },
+    _words: [['ロングボード', 'Longboard'], ['ソフトボード', 'Soft top'], ['ショートボード', 'Shortboard'], ['ファンボード', 'Funboard'], ['ミッドレングス', 'Mid-length'],
+      ['ロング', 'Long'], ['ソフト', 'Soft top'], ['ショート', 'Short'], ['レンタル', 'Rental'], ['（', ' ('], ['）', ')'], ['、', ', '], ['約', '~']],
     // 波サイズの目安（チップに小さく出る）
     _hint: { '<1 ft': 'below knee', '1–2 ft': 'knee–thigh', '2–3 ft': 'waist–chest', '3–4 ft': 'chest–shoulder', '4–6 ft': 'head high', '6+ ft': 'overhead' },
     _opt: {

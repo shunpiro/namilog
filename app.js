@@ -61,6 +61,12 @@ const fld = k => TX._field?.[k] ?? EN._field?.[k] ?? k;            // 記録の�
 const pt = (k, v) => fill(TX._prompt?.[k] ?? EN._prompt?.[k] ?? '', v); // AIへの指示書の文
 const DOW = TX._dow || ['日', '月', '火', '水', '木', '金', '土'];
 const THEMES = TX._themes || PRESET_THEMES;
+// 用意してあるテーマは、どの言語で選んでも同じテーマとして数え、表示は選んだ言語にする（自分で書いたテーマはそのまま）
+const themeIdx = s => { const v = String(s || '').trim(); for (const L of [PRESET_THEMES, ...Object.values(I18N).map(x => x._themes).filter(Boolean)]) { const i = L.indexOf(v); if (i >= 0) return i; } return -1; };
+const themeKey = s => { const i = themeIdx(s); return i >= 0 ? PRESET_THEMES[i] : s; }; // 数えるとき・比べるとき用
+const themeL = s => { const i = themeIdx(s); return i >= 0 ? THEMES[i] : s; };            // 表示用
+// ポイント名・ボード名の表示（保存は書いたまま）：まず丸ごとの言い換え（ワイキキ→Waikīkī）、なければ言葉ごとに置き換え（ロング→Long）
+const nameL = s => { if (!s) return s || ''; const a = TX._alias?.[String(s).trim()]; if (a) return a; let r = String(s); for (const [from, to] of TX._words || []) r = r.split(from).join(to); return r; };
 const fmtH = m => { const h = Math.floor(m / 60), r = m % 60; return h ? t(r ? 'hm' : 'h', { h, m: r }) : t('m', { m: r }); };
 // 画面に最初からある文字を、選んだ言語に入れ替える（data-i18n＝文字、-ph＝入力欄の薄い例文、-aria＝読み上げ用の名前）
 function applyI18n() {
@@ -242,7 +248,7 @@ function drawPicks() {
   const all = sorted();
   const list = { spot: uniqName([...mySpots().map(s => s.name), ...all.map(x => x.spot), ...SPOTS.map(s => s.name)]).slice(0, 14),
     board: uniqName([...myBoards(), ...all.map(x => x.board)]).slice(0, 8) };
-  for (const k of ['spot', 'board']) $(k + 'Picks').innerHTML = list[k].map(v => `<button type="button" data-pick="${k}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
+  for (const k of ['spot', 'board']) $(k + 'Picks').innerHTML = list[k].map(v => `<button type="button" data-pick="${k}" data-v="${esc(v)}">${esc(nameL(v))}</button>`).join('');
   markPicks();
 }
 function markPicks() { // いま入力されているものに色をつける
@@ -266,7 +272,7 @@ function openForm(rec) {
   const base = rec || draft || {
     date: today(), start: `${pad(d.getHours())}:${pad(Math.floor(d.getMinutes() / 15) * 15)}`,
     spot: last?.spot || '', board: last?.board || myBoards()[0] || '', stance: last?.stance || (/グーフィー/.test(profile.stance || '') ? 'グーフィー' : 'レギュラー'),
-    theme: last?.next || last?.theme || '', takeoffs: 0, caught: 0, rides: 0,
+    theme: last?.next || themeL(last?.theme) || '', takeoffs: 0, caught: 0, rides: 0,
   };
   fillForm(base); drawPicks();
   origMedia = rec?.media ? [...rec.media] : []; formMedia = [...(base.media || [])];
@@ -330,13 +336,15 @@ function render() {
     [t('rides', { n: rides }), t('statRides')], [mins ? fmtH(mins) : '—', t('statTime')]]
     .map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join('');
   const hw = all.find(x => x.next);
-  $('homework').innerHTML = hw && hw === all[0] ? `<div class="hw"><small>${esc(t('prevHw', { d: md(hw.date), s: hw.spot }))}</small><b>${esc(hw.next)}</b></div>` : '';
+  $('homework').innerHTML = hw && hw === all[0] ? `<div class="hw"><small>${esc(t('prevHw', { d: md(hw.date), s: nameL(hw.spot) }))}</small><b>${esc(hw.next)}</b></div>` : '';
   $('spotList').innerHTML = uniq([...mySpots().map(s => s.name), ...all.map(x => x.spot), ...SPOTS.map(s => s.name)]).map(s => `<option value="${esc(s)}">`).join('');
   $('boardList').innerHTML = uniq([...myBoards(), ...all.map(x => x.board)]).map(s => `<option value="${esc(s)}">`).join('');
-  $('themeList').innerHTML = uniq([...all.map(x => x.theme), ...THEMES]).map(s => `<option value="${esc(s)}">`).join('');
+  $('themeList').innerHTML = uniq([...all.map(x => themeL(x.theme)), ...THEMES]).map(s => `<option value="${esc(s)}">`).join('');
 
-  const q = $('q').value.trim().toLowerCase();
-  const shown = q ? all.filter(x => JSON.stringify(x).toLowerCase().includes(q)) : all;
+  const fold = v => String(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u02bb\u2018']/g, ''); // ī→i、ʻ や ' を無視して比べる
+  const q = fold($('q').value.trim());
+  // 検索は、保存した文字に加えて表示名（Waikīkī・英語のテーマ名など）でも見つかるようにする
+  const shown = q ? all.filter(x => fold(JSON.stringify(x) + nameL(x.spot) + nameL(x.board) + themeL(x.theme)).includes(q)) : all;
   $('list').innerHTML = shown.length ? shown.map(logHtml).join('')
     : q ? `<div class="empty"><b>${t('notFound')}</b>${t('notFoundSub')}</div>`
       : `<div class="empty"><b>${t('noLogs')}</b>${t('noLogsSub')}</div>`;
@@ -345,7 +353,7 @@ function render() {
   $('skills').innerHTML = sk.length ? `<ul class="skills">${sk.map(x => `<li><time>${md(x.date)}</time><span>${esc(x.newSkill)}</span></li>`).join('')}</ul>`
     : `<div class="empty">${t('skillsEmpty')}</div>`;
 
-  const th = {}; for (const x of [...all].reverse()) if (x.theme) (th[x.theme] ??= []).push(x);
+  const th = {}; for (const x of [...all].reverse()) if (x.theme) (th[themeL(x.theme)] ??= []).push(x); // 同じテーマ（言語違いも）をまとめる
   const tl = Object.entries(th).sort((a, b) => b[1].at(-1).date.localeCompare(a[1].at(-1).date)).slice(0, 8);
   $('growthBox').innerHTML = tl.length ? tl.map(([k, l]) => { const last = l.at(-1); return `<button type="button" class="tm" data-q="${esc(k)}"><b>${esc(k)}</b><span class="num">${t('spotTimes', { n: l.length })}${last.ach ? ' · ' + lvL('ach', last.ach) : ''}</span>
     <span class="dots" aria-hidden="true">${l.slice(-12).map(x => `<i style="height:${x.ach ? x.ach / 5 * 100 : 10}%;opacity:${x.ach ? 1 : .25}"></i>`).join('')}</span></button>`; }).join('')
@@ -353,7 +361,7 @@ function render() {
 
   const by = {}; for (const x of all) { const o = (by[x.spot] ??= { n: 0, r: 0, rn: 0 }); o.n++; if (x.rate) { o.r += x.rate; o.rn++; } }
   const sp = Object.entries(by).sort((a, b) => b[1].n - a[1].n).slice(0, 8), max = sp[0]?.[1].n || 1;
-  $('spots').innerHTML = sp.length ? sp.map(([k, o]) => `<div class="spot"><span>${esc(k)}</span><span class="barx"><i style="width:${o.n / max * 100}%"></i></span><span class="num">${t('spotTimes', { n: o.n })}${o.rn ? ' · ★' + (o.r / o.rn).toFixed(1) : ''}</span></div>`).join('')
+  $('spots').innerHTML = sp.length ? sp.map(([k, o]) => `<div class="spot"><span>${esc(nameL(k))}</span><span class="barx"><i style="width:${o.n / max * 100}%"></i></span><span class="num">${t('spotTimes', { n: o.n })}${o.rn ? ' · ★' + (o.r / o.rn).toFixed(1) : ''}</span></div>`).join('')
     : `<div class="empty">${t('spotsEmpty')}</div>`;
   drawWave();
 }
@@ -362,17 +370,17 @@ function logHtml(x) {
   const time = x.start ? x.start + (x.end ? '–' + x.end : '') : optL(x.timeOfDay || '');
   const swell = [x.swellDir ? t('swellOf', { d: optL(x.swellDir) }) : '', x.period ? t('sec', { n: x.period }) : ''].filter(Boolean).join(' ');
   const wind = [optL(x.wind || ''), x.windStr && x.windStr !== '無風' ? t('windOf', { s: optL(x.windStr) }) : optL(x.windStr || '')].filter(Boolean).join(' ');
-  const meta = [x.mins ? fmtH(x.mins) : '', optL(x.weather || ''), swell, wind, optL(x.tide || ''), x.board, optL(x.stance || '')].filter(Boolean).map(esc).join(' · ');
+  const meta = [x.mins ? fmtH(x.mins) : '', optL(x.weather || ''), swell, wind, optL(x.tide || ''), nameL(x.board), optL(x.stance || '')].filter(Boolean).map(esc).join(' · ');
   const counts = [x.takeoffs != null && x.takeoffs !== 0 ? t('tries', { n: x.takeoffs }) : '', x.caught ? t('caughtN', { n: x.caught }) : '', x.rides ? t('ridesN', { n: x.rides }) : ''].filter(Boolean).join(' / ');
   const wt = x.waveType ? `<span class="pill ${x.waveType === 'A中心' ? 'a' : x.waveType === 'B中心' ? 'b' : ''}">${esc(optL(x.waveType))}</span>` : '';
   const L = (label, v) => v ? `<p class="line"><small>${label}</small>${esc(v)}</p>` : '';
   const del = confirmId === x.id;
   return `<article class="log" id="log-${esc(x.id)}"><div class="when"><b>${d.getMonth() + 1}/${d.getDate()}</b><span>(${DOW[d.getDay()]}) ${esc(time)}</span></div>
-  <div><h3>${esc(x.spot)}${x.sizeFt || x.size ? `<span class="pill">${esc(x.sizeFt || optL(x.size))}</span>` : ''}${wt}</h3>
+  <div><h3>${esc(nameL(x.spot))}${x.sizeFt || x.size ? `<span class="pill">${esc(x.sizeFt || optL(x.size))}</span>` : ''}${wt}</h3>
   ${x.dateNote ? `<p class="note">※ ${esc(x.dateNote)}</p>` : ''}
   ${meta ? `<p class="meta">${meta}</p>` : ''}
   ${counts ? `<p class="meta">${esc(counts)}${x.paddle ? ' · ' + esc(t('paddleOf', { s: lvL('paddle', x.paddle) })) : ''}</p>` : ''}
-  ${x.theme ? `<p class="line"><small>${t('themeL')}</small>${esc(x.theme)}${x.ach ? `<span class="tag">${esc(lvL('ach', x.ach))}</span>` : ''}</p>` : ''}
+  ${x.theme ? `<p class="line"><small>${t('themeL')}</small>${esc(themeL(x.theme))}${x.ach ? `<span class="tag">${esc(lvL('ach', x.ach))}</span>` : ''}</p>` : ''}
   ${L(t('longestL'), [x.longestSec ? t('sec', { n: x.longestSec }) : '', x.longest].filter(Boolean).join(' · '))}${x.falls?.length ? L(t('fallsL'), x.falls.map(optL).join(t('listSep'))) : ''}
   ${L(t('newSkillL'), x.newSkill)}${L(t('growthL'), x.growth)}${L(t('nextL'), x.next)}
   ${x.memo ? `<p class="memo">${esc(x.memo)}</p>` : ''}
@@ -438,9 +446,9 @@ new ResizeObserver(drawWave).observe(fig);
 // 1回分の記録を「項目名：値」の形にまとめる（項目名・選択肢は選んだ言語で。空の項目は省く）
 const brief = r => {
   const o = [['date', r.date + (r.dateNote ? ` (${r.dateNote})` : '')], ['time', r.start ? `${r.start}–${r.end || ''}` : optL(r.timeOfDay || '')],
-    ['spot', r.spot], ['board', r.board], ['stance', optL(r.stance || '')], ['weather', optL(r.weather || '')], ['size', r.sizeFt || optL(r.size || '')],
+    ['spot', nameL(r.spot)], ['board', nameL(r.board)], ['stance', optL(r.stance || '')], ['weather', optL(r.weather || '')], ['size', r.sizeFt || optL(r.size || '')],
     ['swellDir', optL(r.swellDir || '')], ['period', r.period], ['wind', [r.wind, r.windStr].filter(Boolean).map(optL).join(' ')], ['tide', optL(r.tide || '')],
-    ['forecast', r.forecast], ['theme', r.theme], ['ach', r.ach ? `${r.ach}/5 (${lvL('ach', r.ach)})` : ''], ['takeoffs', r.takeoffs], ['caught', r.caught],
+    ['forecast', r.forecast], ['theme', themeL(r.theme)], ['ach', r.ach ? `${r.ach}/5 (${lvL('ach', r.ach)})` : ''], ['takeoffs', r.takeoffs], ['caught', r.caught],
     ['rides', r.rides], ['waveType', optL(r.waveType || '')], ['paddle', r.paddle ? lvL('paddle', r.paddle) : ''], ['longest', [r.longestSec ? t('sec', { n: r.longestSec }) : '', r.longest].filter(Boolean).join(' · ')],
     ['falls', (r.falls || []).map(optL).join(t('listSep'))], ['newSkill', r.newSkill], ['growth', r.growth], ['next', r.next], ['memo', r.memo],
     ['body', r.body], ['english', r.english], ['rate', r.rate ? r.rate + '/5' : '']];
@@ -451,7 +459,7 @@ const brief = r => {
 function buildPrompt(x, forChat) {
   const key = r => r.date + (r.start || '');
   const past = sorted().filter(r => r.id !== x.id && key(r) <= key(x));
-  const same = x.theme ? past.filter(r => r.theme === x.theme).slice(0, 5) : [];
+  const same = x.theme ? past.filter(r => themeKey(r.theme) === themeKey(x.theme)).slice(0, 5) : [];
   const other = past.filter(r => !same.includes(r)).slice(0, 4);
   const prev = past[0];
   // 指示書の文章そのものは i18n.js の _prompt にある（言語ごとに、答えてほしい言語で書いてある）
@@ -471,7 +479,7 @@ ${J(x)}
 ${pt('prev')}
 ${prev ? J(prev) : none}
 
-${pt('same', { t: x.theme || pt('noTheme') })}
+${pt('same', { t: themeL(x.theme) || pt('noTheme') })}
 ${same.length ? same.map(J).join('\n') : none}
 
 ${pt('other')}
@@ -780,7 +788,7 @@ $('copyCsv').addEventListener('click', async () => {
   const cols = ['date', 'start', 'end', 'timeOfDay', 'spot', 'board', 'stance', 'weather', 'sizeFt', 'size', 'swellDir', 'period', 'wind', 'windStr', 'tide', 'forecast',
     'theme', 'ach', 'takeoffs', 'caught', 'rides', 'waveType', 'paddle', 'longestSec', 'longest', 'falls', 'newSkill', 'growth', 'next', 'memo', 'body', 'english', 'rate'];
   const c = v => '"' + String(Array.isArray(v) ? v.map(optL).join(t('listSep')) : optL(v ?? '')).replace(/"/g, '""') + '"';
-  const csv = [cols.map(fld).join(','), ...sorted().map(r => cols.map(k => c(r[k])).join(','))].join('\n');
+  const csv = [cols.map(fld).join(','), ...sorted().map(r => cols.map(k => c(k === 'spot' || k === 'board' ? nameL(r[k]) : k === 'theme' ? themeL(r[k]) : r[k])).join(','))].join('\n');
   try { await navigator.clipboard.writeText(csv); toast(t('csvCopied')); } catch (e) { toast(t('copyFail')); }
 });
 $('logout').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
