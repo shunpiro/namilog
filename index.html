@@ -94,7 +94,9 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
 .subh{margin:8px 0 0;font-weight:900;color:var(--teal);font-size:15px}
 .cline{margin:6px 0 0;font-size:13px;color:var(--mute)}
 .pill.best{background:var(--coral)}.pill.wait{background:#8a7a40}
-#map{height:62dvh;border-radius:14px;border:1px solid var(--line)}
+#map{height:56dvh;border-radius:14px;border:1px solid var(--line)}
+.mapq{display:flex;gap:8px}.mapq input{flex:1;min-width:0}
+#mapRes:empty,#mapBrk:empty{display:none}
 .picks button{white-space:nowrap}
 .picks button.on{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700}
 .places{list-style:none;margin:0;padding:0;display:grid;gap:6px}
@@ -439,8 +441,11 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
 <div class="sheet" id="mapSheet" hidden>
   <header class="band top"><div class="wrap bar"><h1 data-i18n="mapTitle">地図で場所を選ぶ</h1><button class="gear" id="mapClose" type="button" aria-label="閉じる" data-i18n-aria="close">×</button></div></header>
   <div class="band"><div class="wrap" style="display:grid;gap:10px">
+    <form class="mapq" id="mapQForm"><input id="mapQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="地名・ポイント名で探す" data-i18n-ph="mapQPh"><button class="btn" type="submit" data-i18n="mapGo">探す</button></form>
+    <div class="picks" id="mapRes"></div>
     <p class="hint" data-i18n="mapHint">サーフィンした場所をタップ。</p>
     <div id="map"></div>
+    <p class="hint" id="mapBrk"></p>
     <p class="hint" id="mapMsg" aria-live="polite"></p>
     <button class="big" type="button" id="mapUse" data-i18n="mapUse">この場所にする</button>
   </div></div>

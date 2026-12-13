@@ -315,12 +315,32 @@ const distM = (a, b) => { const R = 6371e3, r = Math.PI / 180, dl = (b.lat - a.l
 const fmtDist = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km';
 async function getJSON(u) { const r = await fetch(u); const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.reason || 'HTTP ' + r.status); return j; }
 const osmCache = {};
-async function osmBreaks(lat, lng) { // OpenStreetMap に「○○ Surf Break」として載っている近くのブレイク
-  const k = lat.toFixed(2) + ',' + lng.toFixed(2); if (osmCache[k]) return osmCache[k];
-  const d = 0.05, u = `https://nominatim.openstreetmap.org/search?q=Surf%20Break&format=jsonv2&limit=20&bounded=1&viewbox=${lng - d},${lat + d},${lng + d},${lat - d}`;
-  const j = await getJSON(u);
-  return (osmCache[k] = j.map(e => ({ name: String(e.name || e.display_name.split(',')[0]).replace(/\s*Surf Break$/i, ''), lat: +e.lat, lng: +e.lon })));
+async function osmBox(w, so, e, n) { // 四角の範囲（西・南・東・北）の中で、OpenStreetMap に「○○ Surf Break」として載っているブレイク
+  const r = x => x.toFixed(2), k = [w, so, e, n].map(r).join(','); if (osmCache[k]) return osmCache[k];
+  const u = `https://nominatim.openstreetmap.org/search?q=Surf%20Break&format=jsonv2&limit=50&bounded=1&viewbox=${r(w)},${r(n)},${r(e)},${r(so)}`;
+  const [a, b] = await Promise.allSettled([
+    getJSON(u).then(j => j.map(e => ({ name: String(e.name || e.display_name.split(',')[0]).replace(/\s*Surf Break$/i, ''), lat: +e.lat, lng: +e.lon }))),
+    overpassSurf(w, so, e, n)]);
+  if (a.status === 'rejected' && b.status === 'rejected') throw a.reason; // 両方だめなときだけ失敗
+  const list = [...(a.value || []), ...(b.value || [])].filter((s, i, all) => // 同じ名前・150m以内の重なりは1つに
+    s.name && all.findIndex(x => loose(x.name) === loose(s.name) || distM(x, s) < 150) === i);
+  return (osmCache[k] = list);
 }
+// 世界中のサーフポイント：OpenStreetMap で sport=surfing の印がついた名前つきの場所（Overpass API）
+// 無料の公開サーバーは混むことが多いので、2台を順に試して8秒であきらめる（だめでも Nominatim の結果だけで続ける）
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+async function overpassSurf(w, so, e, n) {
+  const q = `[out:json][timeout:8];nwr["sport"="surfing"]["name"](${so.toFixed(3)},${w.toFixed(3)},${n.toFixed(3)},${e.toFixed(3)});out center 60;`;
+  for (const host of OVERPASS) {
+    try {
+      const j = await withTimeout(getJSON(host + '?data=' + encodeURIComponent(q)), 8000);
+      if (!Array.isArray(j.elements)) throw new Error('bad'); // 壊れたサーバーはHTMLを返すことがある → 次へ
+      return j.elements.map(x => ({ name: x.tags.name, lat: x.lat ?? x.center?.lat, lng: x.lon ?? x.center?.lon })).filter(x => x.lat != null);
+    } catch (err) {}
+  }
+  throw new Error('overpass');
+}
+const osmBreaks = (lat, lng) => osmBox(lng - 0.05, lat - 0.05, lng + 0.05, lat + 0.05); // ピンのまわり約5km
 async function setPos(lat, lng, src) {
   formPos = { lat: +lat.toFixed(5), lng: +lng.toFixed(5), src };
   $('posMsg').textContent = t('posSet', { lat: formPos.lat, lng: formPos.lng });
@@ -342,7 +362,7 @@ $('gpsBtn').addEventListener('click', () => {
     () => { $('posMsg').textContent = t('gpsFail'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
 });
 // 地図：開いたときだけ Leaflet を読み込む（地図の絵は OpenStreetMap）
-let leaflet = null, map = null, mapMarker = null, mapPick = null;
+let leaflet = null, map = null, mapMarker = null, mapPick = null, brkLayer = null, brkTimer = null;
 const loadLeaflet = () => leaflet ||= new Promise((ok, ng) => {
   const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'; document.head.append(css);
   const js = document.createElement('script'); js.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
@@ -363,10 +383,46 @@ $('mapBtn').addEventListener('click', async () => {
       for (const s of knownSpots()) L.circleMarker([s.lat, s.lng], { radius: 8, color: '#0e9aa7', weight: 2 }).addTo(map).bindTooltip(nameL(s.name))
         .on('click', ev => { L.DomEvent.stopPropagation(ev); mapChoose(s.lat, s.lng, s.name); });
       map.on('click', ev => mapChoose(ev.latlng.lat, ev.latlng.lng));
+      brkLayer = L.layerGroup().addTo(map);
+      map.on('moveend', () => { clearTimeout(brkTimer); brkTimer = setTimeout(showBreaks, 800); }); // 動かし終わって少し待ってから（Nominatim は1秒1回まで）
     } else map.setView([c.lat, c.lng], 14);
+    showBreaks();
     setTimeout(() => map.invalidateSize(), 60);
     mapChoose(c.lat, c.lng, formPos ? '' : (spotPos(form.spot.value) ? form.spot.value : ''));
   } catch (e) { $('mapMsg').textContent = t('mapLoadFail'); }
+});
+// 地図に OpenStreetMap のサーフポイントをオレンジの丸で出す（登録済みと同じ場所は出さない）。広すぎる範囲では探さない
+async function showBreaks() {
+  if (!map || $('mapSheet').hidden) return;
+  if (map.getZoom() < 11) { brkLayer.clearLayers(); $('mapBrk').textContent = t('mapZoom'); return; }
+  const b = map.getBounds();
+  try {
+    const known = knownSpots(), list = (await osmBox(b.getWest(), b.getSouth(), b.getEast(), b.getNorth()))
+      .filter(s => !known.some(k => loose(k.name) === loose(s.name) || distM(k, s) < 150));
+    brkLayer.clearLayers();
+    for (const s of list) window.L.circleMarker([s.lat, s.lng], { radius: 7, color: '#e8833a', weight: 2, fillOpacity: .35 }).addTo(brkLayer).bindTooltip(s.name)
+      .on('click', ev => { window.L.DomEvent.stopPropagation(ev); mapChoose(s.lat, s.lng, s.name); });
+    $('mapBrk').textContent = list.length ? t('mapBrkN', { n: list.length }) : t('mapBrk0');
+  } catch (e) { $('mapBrk').textContent = t('mapBrkFail'); }
+}
+// 地名検索（Nominatim）。候補を最大5つ出して、押すとそこへ移動
+$('mapQForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('mapQ').value.trim(); if (!q || !map) return;
+  $('mapQ').blur(); $('mapRes').innerHTML = '';
+  try {
+    const j = await getJSON(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&limit=5&accept-language=${lang}`);
+    if (!j.length) { $('mapRes').innerHTML = `<span class="near-l">${t('mapNoHit')}</span>`; return; }
+    $('mapRes').innerHTML = j.map((r, i) => `<button type="button" data-hit="${i}">${esc(r.display_name.split(',').slice(0, 3).join(','))}</button>`).join('');
+    $('mapRes').onclick = ev => {
+      const btn = ev.target.closest('[data-hit]'); if (!btn) return;
+      const r = j[+btn.dataset.hit], bb = r.boundingbox && r.boundingbox.map(Number); // [南, 北, 西, 東]
+      if (bb && (bb[1] - bb[0] > 0.02 || bb[3] - bb[2] > 0.02)) map.fitBounds([[bb[0], bb[2]], [bb[1], bb[3]]], { maxZoom: 15 }); // 町など広い場所は全体を見せる
+      else map.setView([+r.lat, +r.lon], 15);
+      $('mapRes').innerHTML = '';
+    };
+    if (j.length === 1) $('mapRes').querySelector('button').click(); // 1件だけならすぐ移動
+  } catch (err) { $('mapRes').innerHTML = `<span class="near-l">${t('mapSearchFail')}</span>`; }
 });
 const closeMap = () => { $('mapSheet').hidden = true; };
 $('mapClose').addEventListener('click', closeMap);
