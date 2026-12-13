@@ -307,7 +307,7 @@ const BOARD_TYPE = ['ソフトボード', 'ロングボード', 'ミッドレン
 function parseBoard(v) {
   v = String(v || '');
   const len = (v.match(/(\d{1,2})'(\d{1,2})?/) || [])[0] || '', m = len.match(/(\d+)'(\d*)/);
-  return { len: m ? `${m[1]}'${m[2] || '0'}` : '', type: BOARD_TYPE.find(x => v.includes(x)) || BOARD_TYPE.find(x => /ボード$/.test(x) && v.includes(x.replace(/ボード$/, ''))) || '', // 「ロング」も「ロングボード」とみなす rental: v.includes('レンタル') };
+  return { len: m ? `${m[1]}'${m[2] || '0'}` : '', type: BOARD_TYPE.find(x => v.includes(x)) || BOARD_TYPE.find(x => /ボード$/.test(x) && v.includes(x.replace(/ボード$/, ''))) || '', /* 「ロング」も「ロングボード」とみなす */ rental: v.includes('レンタル') };
 }
 function drawBoardBuild() {
   $('boardLen').innerHTML = BOARD_LEN.map(x => `<button type="button" data-blen="${x}">${x}</button>`).join('');
