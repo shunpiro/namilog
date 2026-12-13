@@ -292,12 +292,37 @@ function drawPicks() {
   const all = sorted();
   const list = { spot: uniqName([...mySpots().map(s => s.name), ...all.map(x => x.spot), ...SPOTS.map(s => s.name)]).slice(0, 14),
     board: uniqName([...myBoards(), ...all.map(x => x.board)]).slice(0, 8) };
+  drawBoardBuild();
   for (const k of ['spot', 'board']) $(k + 'Picks').innerHTML = list[k].map(v => `<button type="button" data-pick="${k}" data-v="${esc(v)}">${esc(nameL(v))}</button>`).join('');
   markPicks();
 }
 function markPicks() { // いま入力されているものに色をつける
   form.querySelectorAll('[data-pick]').forEach(b => { const on = sameName(form[b.dataset.pick].value, b.dataset.v); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  const cur = parseBoard(form.board.value);
+  form.querySelectorAll('[data-blen],[data-btype]').forEach(b => { const on = b.dataset.blen ? b.dataset.blen === cur.len : b.dataset.btype === 'レンタル' ? cur.rental : b.dataset.btype === cur.type; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 }
+// ボードを「長さ」と「種類」のボタンで組み立てる（例：9'0 ロングボード（レンタル））。保存は日本語、表示は nameL で英語にも
+const BOARD_LEN = ["5'10", "6'0", "6'4", "6'8", "7'0", "7'6", "8'0", "8'6", "9'0", "9'6", "10'0", "11'0"];
+const BOARD_TYPE = ['ソフトボード', 'ロングボード', 'ミッドレングス', 'ファンボード', 'フィッシュ', 'ショートボード', 'ボディボード'];
+function parseBoard(v) {
+  v = String(v || '');
+  const len = (v.match(/(\d{1,2})'(\d{1,2})?/) || [])[0] || '', m = len.match(/(\d+)'(\d*)/);
+  return { len: m ? `${m[1]}'${m[2] || '0'}` : '', type: BOARD_TYPE.find(x => v.includes(x)) || BOARD_TYPE.find(x => /ボード$/.test(x) && v.includes(x.replace(/ボード$/, ''))) || '', // 「ロング」も「ロングボード」とみなす rental: v.includes('レンタル') };
+}
+function drawBoardBuild() {
+  $('boardLen').innerHTML = BOARD_LEN.map(x => `<button type="button" data-blen="${x}">${x}</button>`).join('');
+  $('boardType').innerHTML = [...BOARD_TYPE, 'レンタル'].map(x => `<button type="button" data-btype="${x}">${esc(nameL(x === 'レンタル' ? '＋レンタル' : x))}</button>`).join('');
+  $('boardBuild').open = !myBoards().length; // 自分のボードを登録していなければ開いておく
+}
+$('boardBuild').addEventListener('click', e => {
+  const b = e.target.closest('[data-blen],[data-btype]'); if (!b) return;
+  const c = parseBoard(form.board.value);
+  if (b.dataset.blen) c.len = c.len === b.dataset.blen ? '' : b.dataset.blen; // もう一度押すと外す
+  else if (b.dataset.btype === 'レンタル') c.rental = !c.rental;
+  else c.type = c.type === b.dataset.btype ? '' : b.dataset.btype;
+  form.board.value = [c.len, c.type].filter(Boolean).join(' ') + (c.rental ? '（レンタル）' : '');
+  markPicks(); saveDraft();
+});
 form.addEventListener('click', e => {
   const b = e.target.closest('[data-pick]'); if (!b) return;
   const inp = form[b.dataset.pick]; inp.value = sameName(inp.value, b.dataset.v) ? '' : b.dataset.v; // もう一度押すと解除

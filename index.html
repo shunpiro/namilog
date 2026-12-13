@@ -111,6 +111,7 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
 .mapq{display:flex;gap:8px}.mapq input{flex:1;min-width:0}
 #mapRes:empty,#mapBrk:empty{display:none}
 .picks button{white-space:nowrap}
+.bbuild summary{cursor:pointer;color:var(--teal);font-weight:700;font-size:14px;margin-top:6px}.bbuild .picks{margin-top:4px}
 .picks button.on{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700}
 .places{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .places li{display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -325,7 +326,10 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
           </div>
           <fieldset><legend data-i18n="rate">満足度</legend><div class="chips" data-chips="rate"></div></fieldset>
           <label class="approx"><input type="checkbox" name="best"><span data-i18n="best">⭐ 過去一（自己ベスト）</span></label>
-          <div class="f"><label class="f"><span data-i18n="board">ボード</span><input type="text" name="board" list="boardList" placeholder="例：10'0 ソフト" data-i18n-ph="boardPh"></label><div class="picks" id="boardPicks"></div></div>
+          <div class="f"><label class="f"><span data-i18n="board">ボード</span><input type="text" name="board" list="boardList" placeholder="例：10'0 ソフト" data-i18n-ph="boardPh"></label><div class="picks" id="boardPicks"></div>
+            <details class="bbuild" id="boardBuild"><summary data-i18n="boardBuild">長さと種類から選ぶ</summary>
+              <p class="cline" data-i18n="boardLen">長さ</p><div class="picks" id="boardLen"></div>
+              <p class="cline" data-i18n="boardType">種類</p><div class="picks" id="boardType"></div></details></div>
           <div class="f"><span data-i18n="media">写真・動画</span>
             <div class="media" id="formMedia"></div>
             <p class="hint" data-i18n="mediaHint">写真は自動で小さくして保存。</p>

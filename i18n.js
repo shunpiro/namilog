@@ -92,6 +92,7 @@ window.NAMILOG_I18N = {
     thinking: 'Thinking…', memoMic: '🎙 Talk', recHeard: 'What I heard (fix anything that’s wrong)', recApply: 'Use this', recRetry: 'Talk again',
     recWill: 'Will fill in: {f}', recWillNone: 'Only the text will be added (no fields found).', recUnclear: 'Couldn’t hear it clearly, so nothing was added. Try again somewhere quieter, with the phone close to your mouth.',
     geoGuess: 'Not a saved spot — guessed from the map search: {n}. If it’s wrong, use 📍 or 🗺.', geoNone: 'Couldn’t find this place. Use 📍 or 🗺 to get waves and wind.', nearPlace: 'Name of this place:',
+    boardBuild: 'Pick length & type', boardLen: 'Length', boardType: 'Type',
     recStart: '🎙 Talk about today', recMore: '🎙 Add more by voice', recStop: '⏹ Done talking', recCancel: 'Cancel', recMax: 'up to 5 min',
     guideTitle: 'Just talk — any order is fine', gHw: 'How did your homework go? “{h}”', gTime: 'When did you go in and out?', gSpot: 'Where did you surf?',
     gCount: 'How many waves did you ride standing up? How many did you catch by your own paddling?', gGood: 'What went well? What went wrong, and why?',
@@ -145,7 +146,7 @@ window.NAMILOG_I18N = {
     },
     // ポイント名・ボード名の表示用の言い換え（保存した文字は変えない）。_alias は丸ごと、_words は言葉ごと（長い言葉を先に）
     _alias: { ワイキキ: 'Waikīkī', アラモアナ: 'Ala Moana', カカアコ: 'Kakaʻako', ダイヤモンドヘッド: 'Diamond Head', カネオヘ: 'Kāneʻohe', ノースショア: 'North Shore' },
-    _words: [['ロングボード', 'Longboard'], ['ソフトボード', 'Soft top'], ['ショートボード', 'Shortboard'], ['ファンボード', 'Funboard'], ['ミッドレングス', 'Mid-length'],
+    _words: [['ロングボード', 'Longboard'], ['ソフトボード', 'Soft top'], ['ショートボード', 'Shortboard'], ['ファンボード', 'Funboard'], ['ミッドレングス', 'Mid-length'], ['フィッシュ', 'Fish'], ['ボディボード', 'Bodyboard'],
       ['ロング', 'Long'], ['ソフト', 'Soft top'], ['ショート', 'Short'], ['レンタル', 'Rental'], ['（', ' ('], ['）', ')'], ['、', ', '], ['約', '~']],
     // 波サイズの目安（チップに小さく出る）
     _hint: { '<1 ft': 'below knee', '1–2 ft': 'knee–thigh', '2–3 ft': 'waist–chest', '3–4 ft': 'chest–shoulder', '4–6 ft': 'head high', '6+ ft': 'overhead' },
@@ -305,6 +306,7 @@ Split them into one record per surf session and return only JSON in the [Format]
     thinking: '考え中…', memoMic: '🎙 話す', recHeard: '聞き取った内容（違うところは直せます）', recApply: 'これで入れる', recRetry: 'もう一度話す',
     recWill: '入る項目：{f}', recWillNone: '入る項目はありません（文だけ「今日のこと」に入ります）', recUnclear: 'うまく聞き取れなかったので、何も入れませんでした。静かな場所で、スマホを口に近づけてもう一度どうぞ',
     geoGuess: '登録していないポイントなので、地図検索で場所を推定しました：{n}。違っていたら📍か🗺で直してください', geoNone: 'この場所が見つかりませんでした。📍か🗺で場所を決めると、波・風を取得します', nearPlace: 'この場所の名前：',
+    boardBuild: '長さと種類から選ぶ', boardLen: '長さ', boardType: '種類',
     recStart: '🎙 話して振り返る', recMore: '🎙 追加で話す', recStop: '⏹ 話し終わった', recCancel: 'やめる', recMax: '最長5分',
     guideTitle: '思いつくままに、順番はバラバラでOK', gHw: '前回の宿題「{h}」はどうだった？', gTime: '何時から何時まで入った？', gSpot: 'どこで入った？',
     gCount: '何本立って滑れた？ 自分でパドルしてキャッチできたのは？', gGood: 'うまくいったこと、失敗したことと、その原因は？',
