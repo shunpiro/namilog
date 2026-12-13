@@ -34,7 +34,7 @@ window.NAMILOG_I18N = {
     period: 'Period (sec)', periodPh: 'e.g. 12', wind: 'Wind (relative to shore)', windStr: 'Wind strength', tide: 'Tide',
     forecast: 'Forecast notes (separate from what you saw)', forecastPh: 'e.g. South shore 2–3 ft, east wind',
     gTheme: 'Today’s focus', theme: 'Practice focus', themePh: 'e.g. 180° turn while sitting', ach: 'How well it went',
-    gWaves: 'Waves', takeoffs: 'Take-off attempts', caught: 'Waves caught', ridesF: 'Rides standing up',
+    gWaves: 'Waves', takeoffs: 'Take-off attempts', caught: 'Caught by own paddling', ridesF: 'Rides standing up',
     waveType: 'Wave type (A = unbroken / B = whitewater)', paddle: 'How paddling felt',
     longestSec: 'Longest ride (seconds)', longestSecPh: 'e.g. 8',
     longest: 'Longest ride — notes (optional)', longestPh: 'e.g. Started paddling early and caught it as it grew',
@@ -47,7 +47,7 @@ window.NAMILOG_I18N = {
     addMedia: '+<br>Photo / video', uploading: 'Uploading…', zoom: 'Enlarge', remove: 'Remove', minus: 'Minus 1', plus: 'Plus 1',
     saveCoach: 'Save + coach', saveOnly: 'Save only', saveChanges: 'Save changes', close: 'Close',
     // 記録まわりのお知らせ
-    waitUpload: 'Please wait until your photos/videos finish uploading', needDateSpot: 'Date and spot are required',
+    waitUpload: 'Please wait until your photos/videos finish uploading', needDateSpot: 'Date and a spot (name or 📍 location) are required',
     saved: 'Saved. Enjoy the surf life!', changed: 'Changes saved', saveFail: 'Could not save ({e}). Your draft is kept.',
     draftBack: 'Restored your unfinished entry', tooLarge: 'Videos must be 50 MB or less. Please trim it.', upFail: 'Upload failed ({e})',
     deleted: 'Deleted', delFail: 'Could not delete', undo: 'Undo', undoFail: 'Could not restore',
@@ -84,6 +84,29 @@ window.NAMILOG_I18N = {
     spotArea: 'Area (optional)', spotAreaPh: 'e.g. Waikīkī', spotPos: 'Coordinates (optional, pasted from a map)', spotPosPh: '21.2733, -157.8368',
     presetSpots: 'Already included: {s}', dupPlace: 'Already on the list', badPos: 'Write coordinates like 21.2733, -157.8368', rmPlace: 'Remove {n}',
     placeFail: 'Could not save ({e})', notLoaded: 'your data hasn’t loaded yet',
+    // すぐ記録・場所・自動取得・AI振り分け・オフライン
+    talk: 'Today’s session', talkPh: 'e.g. Surfed about 4 to 6. Best session ever! Rode maybe 6 waves, caught about 3 on my own paddling…',
+    talkHint: 'Just talk with the keyboard mic. Say when, how many waves, how it went — AI can fill in the fields.',
+    aiFill: 'Fill in with AI coach', chatFill: 'Fill in with your own AI',
+    fillPasteHelp: '① Instructions copied → paste them into your own AI (ChatGPT, Claude, Gemini…)<br>② Paste its whole answer (starts with { ) below and tap "Load"',
+    fillDone: 'AI filled in: {f}. Check and fix if needed.', fillNone: 'Nothing to fill in from this text.', fillNeed: 'Write or say something about today first',
+    fillNoKey: 'The AI coach key (Gemini) isn’t set. Use "Fill in with your own AI", or add a key in ⚙︎ Settings.',
+    hwAsk: 'How did last homework go? “{h}”', approxLabel: 'Roughly', about: '~', best: '⭐ Best session ever', bestPill: 'Best ever',
+    gMore: 'More details (optional)', feltCond: 'How the conditions felt',
+    gps: '📍 I surfed here', mapBtn: '🗺 Pick on map', near: 'Nearby:', noNear: 'No known spot nearby. Type a name, or leave it blank — the pin is saved.',
+    posSet: 'Location saved ({lat}, {lng})', gpsWorking: 'Getting your location…', gpsFail: 'Couldn’t get your location (check location permission).',
+    pinned: '📍 Pinned spot', mapTitle: 'Pick on the map', mapHint: 'Tap where you surfed. Tap a spot marker to use its name.', mapUse: 'Use this place',
+    mapLoadFail: 'Couldn’t load the map (check your connection).',
+    feel: 'Compared with this, the waves felt…', feltAs: 'felt {f}',
+    condTitle: 'Offshore estimate (auto)', condLoading: 'Getting waves, wind and tide…', condOffline: 'Will be fetched when you’re back online.',
+    condFail: 'Couldn’t get conditions — you can still save.', condNoPos: 'Pick a spot or tap 📍 to fetch waves, wind and tide automatically.', condNeedTime: 'Enter the time you went in (or let AI fill it) to fetch waves, wind and tide for that time.',
+    condNote: 'model estimate offshore, not the actual breaking waves', srcLabel: 'Data: {s}',
+    condWave: 'Waves {h} {p} {d}', condSwell: 'Swell {h} {p} {d}', condWind: 'Wind {d} {s}', condTide: 'Tide {tr} {h}', condWater: 'Water {t}', condAir: 'Air {t}',
+    tideRising: 'rising', tideFalling: 'falling',
+    pendingTag: 'Not sent', pendingN: '{n} not sent yet', pendingWait: 'Available after it’s sent to the server', savedLocal: 'Saved on this device. It’ll be sent when you’re back online.',
+    flushed: 'Sent {n} saved session(s)', mediaOffline: 'Add photos/videos when you’re online.',
+    offlineView: 'Can’t reach the server — showing your last saved data (no signal, or the Supabase project may be paused)',
+    _wx: { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Cloudy', 45: 'Fog', 51: 'Drizzle', 61: 'Rain', 71: 'Snow', 80: 'Showers', 95: 'Thunderstorm' },
     impTitle: 'Import your past notes',
     impHint: 'Paste notes, a diary or messages to yourself from before you used this app. AI splits them into sessions. Anything you didn’t write (wave height, counts…) stays blank.',
     impMemo: 'Notes', impPh: 'e.g. 10/18 Canoes. Stood up 3 times in the whitewater. Paddled too late and the wave left me. Next time start paddling earlier.',
@@ -114,6 +137,7 @@ window.NAMILOG_I18N = {
     // 波サイズの目安（チップに小さく出る）
     _hint: { '<1 ft': 'below knee', '1–2 ft': 'knee–thigh', '2–3 ft': 'waist–chest', '3–4 ft': 'chest–shoulder', '4–6 ft': 'head high', '6+ ft': 'overhead' },
     _opt: {
+      bigger: 'Bigger', same: 'About the same', smaller: 'Smaller',
       早朝: 'Dawn', 朝: 'Morning', 昼: 'Midday', 午後: 'Afternoon', 夕方: 'Evening',
       レギュラー: 'Regular', グーフィー: 'Goofy',
       晴れ: 'Sunny', 晴れ時々くもり: 'Partly cloudy', くもり: 'Cloudy', 雨: 'Rain',
@@ -134,7 +158,7 @@ window.NAMILOG_I18N = {
       ach: 'Focus achievement', takeoffs: 'Take-off attempts', caught: 'Waves caught', rides: 'Rides standing up', waveType: 'Wave type',
       paddle: 'Paddling', longest: 'Longest ride', falls: 'Why I fell', newSkill: 'New skill', growth: 'Progress', next: 'Homework',
       memo: 'Notes', body: 'Body', english: 'Language notes', rate: 'Satisfaction', timeOfDay: 'Time of day', windStr: 'Wind strength',
-      start: 'In', end: 'Out', sizeFt: 'Wave size', longestSec: 'Longest ride (s)',
+      start: 'In', end: 'Out', sizeFt: 'Wave size', longestSec: 'Longest ride (s)', best: 'Best session', cond: 'Offshore estimate', feel: 'Felt vs estimate', approx: 'Counts are rough', lat: 'Latitude', lng: 'Longitude',
     },
     _prompt: {
       coachIntro: 'You are an experienced, encouraging surf coach. Give advice in English on "today’s session" from a beginner student’s surf log.',
@@ -148,7 +172,8 @@ window.NAMILOG_I18N = {
 - If pain or rashes are logged, add a short prevention tip. If strong pain continues, recommend seeing a professional.
 - Only when photos are attached, comment on posture, gaze, weight and foot position. Do not assert what the photos can’t clearly show.
 - Keep the tone positive but specific.
-- In "Wave type", A = a clean, unbroken (green) wave; B = broken whitewater.`,
+- In "Wave type", A = a clean, unbroken (green) wave; B = broken whitewater.
+- "Offshore estimate" is an offshore model value, not the waves at the spot. If it differs from how the surfer felt, trust the surfer. Counts marked "~" are rough.`,
       outChat: `Answer in English, readable, in this form:
 [What happened] 1–2 sentences
 [Possible causes] 2–3 bullet points
@@ -169,11 +194,18 @@ Split them into one record per surf session and return only JSON in the [Format]
 - For fields with choices, use one of the listed words exactly. Omit the field if none fits.
 - Keep the user’s own wording as much as possible, in the language of the notes. Content not tied to a single session (level, challenges, goals, gear, feelings…) goes into "profile".`,
       impFormat: '[Format] (descriptions of the values; omit unknown fields)', impNotes: '[Notes]',
+      fillIntro: `You fill in one surf session record for the app "Nami Club" from what the surfer said or wrote about today. Return only JSON in the [Format] below (no explanation, no code block).`,
+      fillRules: `[Rules]
+- Only use what is in the text. Omit anything not said. Never guess numbers.
+- If counts are said roughly ("about", "maybe", "くらい"), still give the number and set "approx": true.
+- Times are HH:MM. If AM/PM is not said, pick the one in daylight (6:00–19:00); e.g. "4 to 6" means 16:00–18:00. Session date: {date}. Current start time in the form: {start}.
+- "ach" is how well they did today's focus / last homework ("{theme}"), 1–5, only if they talk about it. "rate" is overall satisfaction 1–5, only if clearly expressed.
+- For fields with choices, use one of the listed words exactly.`,
     },
     _impf: {
       date: 'YYYY-MM-DD', dateNote: 'note about the date', start: 'time in HH:MM', end: 'time out HH:MM', spot: 'spot name', board: 'board',
       period: 'period (seconds)', forecast: 'forecast notes', theme: 'focus / what was practiced', ach: 'achievement of the focus, a number 1–5',
-      takeoffs: 'number of take-off attempts', caught: 'number of waves caught', rides: 'number of rides standing up',
+      takeoffs: 'number of take-off attempts', caught: 'number of waves caught by their own paddling (number)', approx: 'true if counts are approximate ("about", "maybe"), else false', best: 'true only if they say it was their best session ever', rides: 'number of rides standing up',
       waveTypeNote: '(A = clean unbroken wave, B = broken whitewater)', paddle: 'paddling 1–5 (1 = exhausting, 5 = on fire)',
       longestSec: 'longest ride in seconds (number)', longest: 'description of the longest ride', falls: 'reasons for falling; choose from (multiple OK)', newSkill: 'something new they could do',
       growth: 'progress they felt', next: 'homework / what to do next time', memo: 'other notes', body: 'pain or rashes',
@@ -205,7 +237,7 @@ Split them into one record per surf session and return only JSON in the [Format]
     period: '周期（秒）', periodPh: '例：12', wind: '風（岸に対して）', windStr: '風の強さ', tide: '潮',
     forecast: '予報メモ（実際の波とは別に）', forecastPh: '例：南岸 2〜3ft、東の風',
     gTheme: '今日のテーマ', theme: '練習テーマ', themePh: '例：座ったまま180度ターン', ach: 'テーマの達成度',
-    gWaves: '乗った波', takeoffs: 'テイクオフに挑戦', caught: '波をキャッチ', ridesF: '立って滑れた',
+    gWaves: '乗った波', takeoffs: 'テイクオフに挑戦', caught: '自分でパドルしてキャッチ', ridesF: '立って滑れた',
     waveType: '乗った波の種類（A＝崩れる前／B＝白波）', paddle: 'パドリングの感覚',
     longestSec: 'いちばん長く乗れた波（秒）', longestSecPh: '例：8',
     longest: 'いちばん長く乗れた波のメモ（任意）', longestPh: '例：早めにパドルを始めたら、波が大きくなるところで滑り出せた',
@@ -217,7 +249,7 @@ Split them into one record per surf session and return only JSON in the [Format]
     media: '写真・動画', mediaHint: '写真は自動で小さくして保存。動画は1本50MBまで（短めに）。コーチは写真を最大3枚見ます。',
     addMedia: '＋<br>写真・動画', uploading: '送信中…', zoom: '拡大', remove: '外す', minus: '1減らす', plus: '1増やす',
     saveCoach: '保存＋コーチ', saveOnly: '保存だけ', saveChanges: '変更を保存', close: '閉じる',
-    waitUpload: '写真・動画の送信が終わるまでお待ちください', needDateSpot: '日付とポイントは必須です',
+    waitUpload: '写真・動画の送信が終わるまでお待ちください', needDateSpot: '日付と、ポイント（名前か📍の場所）が必要です',
     saved: '記録しました。良いサーフィンライフを！', changed: '変更を保存しました', saveFail: '保存できませんでした（{e}）。下書きは残っています',
     draftBack: '書きかけの記録を戻しました', tooLarge: '動画は50MBまでです。短く切ってください', upFail: 'アップロードできませんでした（{e}）',
     deleted: '削除しました', delFail: '削除できませんでした', undo: '元に戻す', undoFail: '戻せませんでした',
@@ -251,6 +283,29 @@ Split them into one record per surf session and return only JSON in the [Format]
     spotArea: 'エリア（任意）', spotAreaPh: '例：Waikīkī', spotPos: '座標（任意。地図アプリからコピー）', spotPosPh: '21.2733, -157.8368',
     presetSpots: '最初から入っているポイント：{s}', dupPlace: 'もう登録されています', badPos: '座標は 21.2733, -157.8368 の形で入れてください', rmPlace: '{n}を消す',
     placeFail: '保存できませんでした（{e}）', notLoaded: 'データの読み込みがまだです',
+    // すぐ記録・場所・自動取得・AI振り分け・オフライン
+    talk: '今日のこと', talkPh: '例：4時くらいから6時くらいまで。過去一だった！多分6回くらい乗って、3回くらいは自分でパドルしてキャッチできた…',
+    talkHint: 'キーボードのマイクで話すだけでOK。いつ・何本・どうだったかを話すと、AIが項目に振り分けます。',
+    aiFill: 'AIコーチで振り分け', chatFill: 'いつものAIで振り分け',
+    fillPasteHelp: '① 指示書をコピーしました → ChatGPT・Claude・Geminiなど、いつものAIに貼り付け<br>② 返ってきた答え（{ で始まる文字）を全部コピーして下に貼り、「読み込む」',
+    fillDone: 'AIが入れた項目：{f}。違っていたら直してください', fillNone: 'この文章から入れられる項目はありませんでした', fillNeed: '先に今日のことを書くか話してください',
+    fillNoKey: 'AIコーチのキー（Gemini）が未設定です。「いつものAIで振り分け」を使うか、⚙︎設定でキーを入れてください',
+    hwAsk: '前回の宿題「{h}」はどうだった？', approxLabel: 'だいたい', about: '約', best: '⭐ 過去一（自己ベスト）', bestPill: '過去一',
+    gMore: '詳しく記録する（任意）', feltCond: '体感のコンディション',
+    gps: '📍 ここで入った', mapBtn: '🗺 地図で選ぶ', near: '近くのポイント：', noNear: '近くに登録ポイントがありません。名前を入れるか、空欄のままでもOK（場所は保存されます）',
+    posSet: '場所を保存します（{lat}, {lng}）', gpsWorking: '現在地を取得中…', gpsFail: '現在地を取得できませんでした（位置情報の許可を確認してください）',
+    pinned: '📍 ピンの場所', mapTitle: '地図で場所を選ぶ', mapHint: 'サーフィンした場所をタップ。ポイントの印をタップすると、その名前を選べます', mapUse: 'この場所にする',
+    mapLoadFail: '地図を読み込めませんでした（電波を確認してください）',
+    feel: 'これと比べて、波の体感は？', feltAs: '体感：{f}',
+    condTitle: '沖の推定コンディション（自動）', condLoading: '波・風・潮を取得中…', condOffline: '電波が戻ったら自動で取得します',
+    condFail: '取得できませんでした（記録はこのまま保存できます）', condNoPos: 'ポイントを選ぶか📍を押すと、波・風・潮を自動で取得します', condNeedTime: '入水時刻を入れると（AIの振り分けでもOK）、その時間帯の波・風・潮を取得します',
+    condNote: '沖の予報モデルの推定値で、ポイントで割れる波そのものではありません', srcLabel: 'データ：{s}',
+    condWave: '波 {h} {p} {d}', condSwell: 'うねり {h} {p} {d}', condWind: '風 {d} {s}', condTide: '潮 {tr} {h}', condWater: '水温 {t}', condAir: '気温 {t}',
+    tideRising: '上げ', tideFalling: '下げ',
+    pendingTag: '未送信', pendingN: '未送信 {n}件', pendingWait: 'サーバーに送られてから使えます', savedLocal: '端末に保存しました。電波が戻ったら自動で送ります',
+    flushed: '未送信の{n}件を送りました', mediaOffline: '写真・動画は電波があるときに追加してください',
+    offlineView: 'サーバーにつながりません。前に読み込んだ記録を表示中（電波がないか、Supabaseが一時停止している可能性があります）',
+    _wx: { 0: '快晴', 1: '晴れ', 2: '晴れ時々くもり', 3: 'くもり', 45: '霧', 51: '霧雨', 61: '雨', 71: '雪', 80: 'にわか雨', 95: '雷雨' },
     impTitle: 'これまでの記録を取り込む',
     impHint: 'アプリを使う前のメモ・日記・自分宛てのメッセージなどを、そのまま貼り付けてください。AIが1回ずつの記録に分けます。書いていないこと（波の高さ・本数など）は空欄のままです。',
     impMemo: 'メモ', impPh: '例：10/18 Canoes。白波で3本立てた。パドルが遅れて波に置いていかれた。次は早めにパドルを始める',
@@ -269,13 +324,13 @@ Split them into one record per surf session and return only JSON in the [Format]
     _dow: ['日', '月', '火', '水', '木', '金', '土'],
     // _themes・_level がない言語は、app.js にある日本語がそのまま使われます。_opt は日本語でも言い方を変えたいものだけ
     _hint: { '<1 ft': 'ひざ以下', '1–2 ft': 'ひざ〜もも', '2–3 ft': '腰〜胸', '3–4 ft': '胸〜肩', '4–6 ft': '頭前後', '6+ ft': '頭オーバー' },
-    _opt: { 上げ: '上げ潮', 下げ: '下げ潮' },
+    _opt: { 上げ: '上げ潮', 下げ: '下げ潮', bigger: '大きく感じた', same: '同じくらい', smaller: '小さく感じた' },
     _field: {
       date: '日付', time: '時間', spot: 'ポイント', board: 'ボード', stance: 'スタンス', weather: '天気', size: '波のサイズ体感',
       swellDir: 'うねり', period: '周期秒', wind: '風', tide: '潮', forecast: '予報メモ', theme: 'テーマ',
       ach: '達成度', takeoffs: 'テイクオフ挑戦', caught: 'キャッチ', rides: '立って滑れた', waveType: '波の種類',
       paddle: 'パドルの感覚', longest: 'いちばん長い波', falls: '失敗の原因', newSkill: 'できるようになったこと', growth: '成長', next: '次回の宿題',
-      memo: '気づき', body: '体', english: '英語メモ', rate: '満足度', timeOfDay: '時間帯', windStr: '風の強さ', start: '入水', end: '終了', sizeFt: '波のサイズ', longestSec: 'いちばん長い波（秒）',
+      memo: '気づき', body: '体', english: '英語メモ', rate: '満足度', timeOfDay: '時間帯', windStr: '風の強さ', start: '入水', end: '終了', sizeFt: '波のサイズ', longestSec: 'いちばん長い波（秒）', best: '過去一', cond: '沖の推定コンディション', feel: '推定と比べた体感', approx: '本数は概算', lat: '緯度', lng: '経度',
     },
     _prompt: {
       coachIntro: 'あなたは経験豊富で、励まし上手なサーフィンコーチです。初心者の生徒がつけたサーフィン日誌の「今日のセッション」について、日本語でアドバイスしてください。',
@@ -288,7 +343,8 @@ Split them into one record per surf session and return only JSON in the [Format]
 - すでにできたことと、これからの目標を区別する。
 - 体の痛み・擦れの記録があれば、予防のひとことを添える。強い痛みが続くなら専門家に相談するよう勧める。
 - 写真が添付されている場合だけ、姿勢・目線・重心・足の位置について書く。写真から確かに言えないことは断定しない。
-- トーンは前向きに、でも具体的に。`,
+- トーンは前向きに、でも具体的に。
+- 「沖の推定コンディション」は予報モデルの沖の値で、ポイントの実際の波ではない。体感と食い違うときは体感を優先する。「約」が付いた本数は概算。`,
       outChat: `次の形で、日本語で、読みやすく答えてください：
 【何が起きたか】1〜2文
 【考えられる原因】箇条書き2〜3個
@@ -309,11 +365,18 @@ Split them into one record per surf session and return only JSON in the [Format]
 - 選択肢がある項目は、選択肢の言葉そのままで入れる。当てはまらなければ出力しない
 - メモの言い回しはできるだけ残す。1回の海に結びつかない内容（レベル・課題・目標・用具・思いなど）は profile に入れる`,
       impFormat: '【形式】（値の説明。分からない項目は省く）', impNotes: '【メモ】',
+      fillIntro: `あなたはサーフィン記録アプリ「Nami Club」の入力係です。下の【メモ】は、サーファーが今日のセッションについて話した（書いた）内容です。1回分の記録として、【形式】のJSONだけを返してください（説明文やコードブロックは不要）。`,
+      fillRules: `【ルール】
+- 書いてあることだけを使う。言っていない項目は出力しない。数字を推測で作らない
+- 「くらい」「多分」など本数が概算なら、数字は入れて "approx": true にする
+- 時刻は HH:MM。午前・午後を言っていなければ、明るい時間（6:00〜19:00）の方にする（例：「4時から6時」→ 16:00〜18:00）。日付：{date}。いまの入水時刻：{start}
+- "ach" は今日のテーマ・前回の宿題（「{theme}」）がどれくらいできたか 1〜5。それについて話しているときだけ。"rate" は全体の満足度 1〜5。はっきり言っているときだけ
+- 選択肢がある項目は、選択肢の言葉そのままで入れる`,
     },
     _impf: {
       date: 'YYYY-MM-DD', dateNote: '日付の補足', start: '入水 HH:MM', end: '終了 HH:MM', spot: 'ポイント名', board: 'ボード',
       period: '周期（秒）', forecast: '予報メモ', theme: 'その日のテーマ・練習したこと', ach: 'テーマの達成度 1〜5の数字',
-      takeoffs: 'テイクオフに挑戦した回数（数字）', caught: '波をキャッチした回数（数字）', rides: '立って滑れた回数（数字）',
+      takeoffs: 'テイクオフに挑戦した回数（数字）', caught: '自分でパドルして波をキャッチした回数（数字）', approx: '本数が「くらい」「多分」など概算なら true、そうでなければ false', best: '「過去一」「自己ベスト」とはっきり言ったときだけ true', rides: '立って滑れた回数（数字）',
       waveTypeNote: '（A＝崩れる前の滑らかな波、B＝崩れた白波）', paddle: 'パドルの調子 1〜5（1=きつい 5=絶好調）',
       longestSec: 'いちばん長く乗れた秒数（数字）', longest: 'いちばん長く乗れた波の様子', falls: '失敗の原因。次から選ぶ（複数可）', newSkill: 'できるようになったこと',
       growth: '成長を感じたこと', next: '次回の宿題・次にやりたいこと', memo: 'その他の気づき', body: '体の痛み・擦れ',

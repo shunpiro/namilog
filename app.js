@@ -16,6 +16,7 @@ const OPT = {
   windStr: ['無風', '弱い', 'ふつう', '強い'],
   tide: ['干潮', '上げ', '満潮', '下げ'],
   waveType: ['A中心', 'B中心', 'AもBも'],
+  feel: ['bigger', 'same', 'smaller'], // 沖の推定と比べた体感（表示名は i18n の _opt）
   falls: ['波が下を通過', 'パーリング', '立つのが遅れた', '立った後に減速', 'バランスを崩した', '波がすぐ潰れた', 'ワイプアウト', '人を避けた'],
 };
 const LEVEL = { // 1〜5の段階で保存するもの
@@ -55,6 +56,7 @@ const lang = (() => {
 const TX = I18N[lang], EN = I18N.en || {};
 const fill = (s, v = {}) => String(s).replace(/\{(\w+)\}/g, (m, n) => v[n] ?? m); // {n} を数字などに置き換える
 const t = (k, v) => fill(TX[k] ?? EN[k] ?? k, v);                 // 画面の文字
+window.T = t;
 const optL = v => TX._opt?.[v] ?? v;                               // 選択肢の表示名（保存は日本語のまま）
 const lvL = (k, n) => (TX._level?.[k] || LEVEL[k])[n - 1];         // 1〜5段階の表示名
 const fld = k => TX._field?.[k] ?? EN._field?.[k] ?? k;            // 記録の項目名
@@ -92,7 +94,8 @@ function setStatus(t, bad) { $('status').className = 'status' + (bad ? ' bad' : 
 /* アプリの「状態」 */
 let sb = null, user = null, items = [], profile = {}, editing = null, confirmId = null;
 let formMedia = [], origMedia = [], urlCache = {}, coachBusy = {}, coachErr = {}, openAdv = new Set(), pasteOpen = null;
-let lastDeleted = null, toastT = 0, loaded = false; // loaded：記録とプロフィールを読み込み終えたか
+let lastDeleted = null, toastT = 0, loaded = false;
+let offline = false, formPos = null, formCond = null, condKey = ''; // offline：サーバーにつながらず端末の控えで表示中 // loaded：記録とプロフィールを読み込み終えたか
 
 /* ③ ログインとデータ保存（Supabase）
    sessions テーブル：1回のセッション = 1行。中身は data（JSON）にまとめて入れる
@@ -105,7 +108,8 @@ async function loadAll() {
   if (s.error) throw s.error;
   items = s.data.map(r => ({ id: r.id, ...r.data, date: r.date }));
   if (p.error) throw p.error; // プロフィールだけ読めなかったとき、空で上書きしないように止める
-  profile = p.data?.data || {}; loaded = true;
+  profile = p.data?.data || {}; loaded = true; offline = false;
+  mergeQueue(); cacheAll();
   await signMedia(items.flatMap(x => x.media || []));
 }
 async function saveRec(rec) {
@@ -120,10 +124,44 @@ async function saveRec(rec) {
   return saved;
 }
 async function deleteRec(id) {
+  if (String(id).startsWith('q-')) { queue.set(queue.get().filter(x => x.id !== id)); items = items.filter(x => x.id !== id); return; } // 未送信なら端末から消すだけ
   const { error } = await sb.from('sessions').delete().eq('id', id);
   if (error) throw error;
   items = items.filter(x => x.id !== id);
 }
+/* ③-2 オフライン ― 電波がない・サーバーが止まっているときは端末に一時保存し、つながったらまとめて送る
+   namilog-queue：未送信の記録 ／ namilog-cache：前に読み込んだ記録とプロフィールの控え（開けないときに表示する） */
+const QKEY = 'namilog-queue', CKEY = 'namilog-cache';
+const queue = { get: () => { try { return JSON.parse(store.get(QKEY) || '[]'); } catch (e) { return []; } }, set: q => store.set(QKEY, q.length ? JSON.stringify(q) : '') };
+const isNetErr = e => /fetch|network|load failed|timeout|offline|internet/i.test(String(e?.message || e));
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, ng) => setTimeout(() => ng(new Error('timeout')), ms))]);
+function mergeQueue() { for (const q of queue.get()) { const i = items.findIndex(x => x.id === q.id); if (i >= 0) items[i] = q; else items.push(q); } }
+function cacheAll() { if (user) store.set(CKEY, JSON.stringify({ uid: user.id, email: user.email, items: items.filter(x => !x.pending), profile })); }
+function readCache() { try { return JSON.parse(store.get(CKEY) || 'null'); } catch (e) { return null; } }
+async function saveOrQueue(rec) { // まずサーバーへ。だめなら端末に置いておく
+  if (!offline && navigator.onLine && !String(rec.id || '').startsWith('q-')) {
+    try { return await saveRec(rec); } catch (e) { if (!isNetErr(e)) throw e; }
+  }
+  const q = { ...rec, id: rec.id || 'q-' + Date.now().toString(36), pending: true };
+  queue.set([...queue.get().filter(x => x.id !== q.id), q]);
+  const i = items.findIndex(x => x.id === q.id); if (i >= 0) items[i] = q; else items.push(q);
+  return q;
+}
+let flushing = false;
+async function flushQueue() { // 未送信をまとめて送る（条件がまだなら、ここで取得してから）
+  if (flushing || offline || !navigator.onLine || !sb || !user || !queue.get().length) return;
+  flushing = true; let n = 0;
+  for (const q of queue.get()) {
+    const { pending, ...r } = q; if (String(r.id).startsWith('q-')) delete r.id;
+    if (!r.cond && r.pos) { try { r.cond = await fetchCond(r.pos.lat, r.pos.lng, r.date, r.start, r.end); } catch (e) {} }
+    try { items = items.filter(x => x.id !== q.id); await saveRec(r); queue.set(queue.get().filter(x => x.id !== q.id)); n++; }
+    catch (e) { items.push(q); break; }
+  }
+  flushing = false;
+  if (n) { cacheAll(); render(); toast(t('flushed', { n })); }
+}
+addEventListener('online', () => { if (offline) location.reload(); else flushQueue(); });
+
 async function saveProfile(p) {
   if (!loaded) throw new Error(t('notLoaded')); // 読み込む前に保存すると、元のプロフィールが消えてしまう
   const { error } = await sb.from('profile').upsert({ user_id: user.id, data: p });
@@ -148,6 +186,7 @@ async function shrink(file) { // 写真を長辺1600pxのJPEGに縮める
   } catch (e) { return null; }
 }
 async function addFiles(files) {
+  if (offline || !navigator.onLine) { toast(t('mediaOffline')); return; }
   for (const f of files) {
     const tmp = { path: 'up' + Math.random(), kind: 'up' }; formMedia.push(tmp); drawFormMedia();
     try {
@@ -222,7 +261,7 @@ form.addEventListener('click', e => {
 
 const TEXTS = ['date', 'start', 'end', 'spot', 'board', 'forecast', 'theme', 'longest', 'newSkill', 'growth', 'next', 'memo', 'body', 'english'];
 const NUMS = ['period', 'takeoffs', 'caught', 'rides', 'longestSec'];
-const RADIOS = ['timeOfDay', 'stance', 'weather', 'sizeFt', 'swellDir', 'wind', 'windStr', 'tide', 'waveType', 'ach', 'paddle', 'rate'];
+const RADIOS = ['feel', 'timeOfDay', 'stance', 'weather', 'sizeFt', 'swellDir', 'wind', 'windStr', 'tide', 'waveType', 'ach', 'paddle', 'rate'];
 const LEVELS = ['ach', 'paddle', 'rate'];
 function readForm() {
   const rec = {};
@@ -232,6 +271,10 @@ function readForm() {
   const falls = [...form.querySelectorAll('input[name=falls]:checked')].map(x => x.value); if (falls.length) rec.falls = falls;
   const mins = minutesBetween(rec.start, rec.end); if (mins != null) rec.mins = mins;
   rec.media = formMedia.filter(m => m.kind !== 'up').map(({ path, kind }) => ({ path, kind }));
+  if (form.countsApprox.checked) rec.approx = true;   // 本数は「だいたい」
+  if (form.best.checked) rec.best = true;             // 過去一
+  const pos = formPos || spotPos(rec.spot); if (pos) rec.pos = pos; // 場所の座標（GPS・地図・登録ポイント）
+  if (formCond) rec.cond = formCond;                  // 自動取得した沖の推定コンディション
   return rec;
 }
 function fillForm(rec) {
@@ -239,6 +282,7 @@ function fillForm(rec) {
   for (const k of [...TEXTS, ...NUMS]) form[k].value = rec[k] ?? '';
   for (const k of RADIOS) { if (rec[k] == null) continue; const r = form.querySelector(`input[name=${k}][value="${CSS.escape(String(rec[k]))}"]`); if (r) r.checked = true; }
   for (const v of rec.falls || []) { const c = form.querySelector(`input[name=falls][value="${CSS.escape(v)}"]`); if (c) c.checked = true; }
+  form.countsApprox.checked = !!rec.approx; form.best.checked = !!rec.best;
 }
 // ポイントとボードの「選ぶだけ」ボタン ― 登録したもの＋記録で使ったもの（＋最初からあるポイント）を並べる
 const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
@@ -257,9 +301,213 @@ function markPicks() { // いま入力されているものに色をつける
 form.addEventListener('click', e => {
   const b = e.target.closest('[data-pick]'); if (!b) return;
   const inp = form[b.dataset.pick]; inp.value = sameName(inp.value, b.dataset.v) ? '' : b.dataset.v; // もう一度押すと解除
+  // 登録ポイントをボタンで選んだら、その場所の座標を使う（📍や地図のピンは外す。家で押した📍の場所で波を取らないように）
+  if (b.dataset.pick === 'spot' && spotPos(inp.value) && formPos) { formPos = null; $('posMsg').textContent = ''; $('nearPicks').innerHTML = ''; }
   markPicks(); saveDraft();
 });
 form.addEventListener('input', e => { if (e.target.name === 'spot' || e.target.name === 'board') markPicks(); });
+/* ⑤-2 場所 ― 登録ポイントの座標／📍GPS（押したときだけ）／🗺地図。保存するのは座標だけ */
+const knownSpots = () => [...mySpots(), ...SPOTS].filter(s => s.lat != null);
+const spotPos = name => { const s = name && knownSpots().find(k => sameName(k.name, name)); return s ? { lat: s.lat, lng: s.lng, src: 'spot' } : null; };
+const loose = v => String(v || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9\u3040-\u9fff]/g, ''); // Public's と Publics を同じに
+const distM = (a, b) => { const R = 6371e3, r = Math.PI / 180, dl = (b.lat - a.lat) * r, dn = (b.lng - a.lng) * r;
+  const h = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+const fmtDist = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km';
+async function getJSON(u) { const r = await fetch(u); const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.reason || 'HTTP ' + r.status); return j; }
+const osmCache = {};
+async function osmBreaks(lat, lng) { // OpenStreetMap に「○○ Surf Break」として載っている近くのブレイク
+  const k = lat.toFixed(2) + ',' + lng.toFixed(2); if (osmCache[k]) return osmCache[k];
+  const d = 0.05, u = `https://nominatim.openstreetmap.org/search?q=Surf%20Break&format=jsonv2&limit=20&bounded=1&viewbox=${lng - d},${lat + d},${lng + d},${lat - d}`;
+  const j = await getJSON(u);
+  return (osmCache[k] = j.map(e => ({ name: String(e.name || e.display_name.split(',')[0]).replace(/\s*Surf Break$/i, ''), lat: +e.lat, lng: +e.lon })));
+}
+async function setPos(lat, lng, src) {
+  formPos = { lat: +lat.toFixed(5), lng: +lng.toFixed(5), src };
+  $('posMsg').textContent = t('posSet', { lat: formPos.lat, lng: formPos.lng });
+  scheduleCond(); saveDraft();
+  let list = knownSpots().map(s => ({ ...s }));
+  try { list = list.concat(await osmBreaks(formPos.lat, formPos.lng)); } catch (e) {}
+  const seen = new Set(); list = list.filter(s => { const k = loose(s.name); if (!k || seen.has(k)) return false; seen.add(k); return true; })
+    .map(s => ({ ...s, d: distM(formPos, s) })).filter(s => s.d < 5000).sort((a, b) => a.d - b.d).slice(0, 4);
+  $('nearPicks').innerHTML = list.length ? `<span class="near-l">${t('near')}</span>` + list.map(s => `<button type="button" data-near="${esc(s.name)}">${esc(nameL(s.name))} · ${fmtDist(s.d)}</button>`).join('') : `<span class="near-l">${t('noNear')}</span>`;
+  // すぐ近く（400m以内）にポイントがあれば、その名前に合わせる。いま入っている名前の場所がピンから遠い（前回の場所のまま等）ときも置き換える
+  const cur = spotPos(form.spot.value);
+  if (list[0] && list[0].d < 400 && (!form.spot.value.trim() || (cur && distM(formPos, cur) > 600))) { form.spot.value = list[0].name; markPicks(); $('posMsg').textContent += ' → ' + nameL(list[0].name); }
+}
+$('nearPicks').addEventListener('click', e => { const b = e.target.closest('[data-near]'); if (!b) return; form.spot.value = b.dataset.near; markPicks(); saveDraft(); });
+$('gpsBtn').addEventListener('click', () => {
+  if (!navigator.geolocation) { $('posMsg').textContent = t('gpsFail'); return; }
+  $('posMsg').textContent = t('gpsWorking');
+  navigator.geolocation.getCurrentPosition(p => setPos(p.coords.latitude, p.coords.longitude, 'gps'),
+    () => { $('posMsg').textContent = t('gpsFail'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+});
+// 地図：開いたときだけ Leaflet を読み込む（地図の絵は OpenStreetMap）
+let leaflet = null, map = null, mapMarker = null, mapPick = null;
+const loadLeaflet = () => leaflet ||= new Promise((ok, ng) => {
+  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'; document.head.append(css);
+  const js = document.createElement('script'); js.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+  js.onload = () => ok(window.L); js.onerror = () => { leaflet = null; ng(new Error('leaflet')); }; document.head.append(js);
+});
+function mapChoose(lat, lng, name) {
+  mapPick = { lat, lng, name: name || '' };
+  if (mapMarker) mapMarker.setLatLng([lat, lng]); else mapMarker = window.L.marker([lat, lng]).addTo(map);
+  $('mapMsg').textContent = (name ? nameL(name) + ' · ' : '') + `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+}
+$('mapBtn').addEventListener('click', async () => {
+  $('mapSheet').hidden = false; $('mapMsg').textContent = '';
+  try {
+    const L = await loadLeaflet(), c = formPos || spotPos(form.spot.value) || SPOTS[0];
+    if (!map) {
+      map = L.map('map').setView([c.lat, c.lng], 14);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+      for (const s of knownSpots()) L.circleMarker([s.lat, s.lng], { radius: 8, color: '#0e9aa7', weight: 2 }).addTo(map).bindTooltip(nameL(s.name))
+        .on('click', ev => { L.DomEvent.stopPropagation(ev); mapChoose(s.lat, s.lng, s.name); });
+      map.on('click', ev => mapChoose(ev.latlng.lat, ev.latlng.lng));
+    } else map.setView([c.lat, c.lng], 14);
+    setTimeout(() => map.invalidateSize(), 60);
+    mapChoose(c.lat, c.lng, formPos ? '' : (spotPos(form.spot.value) ? form.spot.value : ''));
+  } catch (e) { $('mapMsg').textContent = t('mapLoadFail'); }
+});
+const closeMap = () => { $('mapSheet').hidden = true; };
+$('mapClose').addEventListener('click', closeMap);
+$('mapUse').addEventListener('click', () => {
+  if (!mapPick) return;
+  if (mapPick.name) { form.spot.value = mapPick.name; markPicks(); }
+  closeMap(); setPos(mapPick.lat, mapPick.lng, 'map');
+});
+async function rememberSpot(rec) { // GPS・地図で決めた新しい名前は、自分のポイントに覚えておく（次から押すだけ）
+  if (!rec.spot || !rec.pos || rec.pos.src === 'spot' || !loaded) return;
+  if ([...mySpots(), ...SPOTS].some(s => loose(s.name) === loose(rec.spot))) return;
+  try { await saveProfile({ ...profile, mySpots: [...mySpots(), { name: rec.spot, lat: rec.pos.lat, lng: rec.pos.lng }] }); } catch (e) {}
+}
+const todOf = hm => { const h = +hm.slice(0, 2); return h < 7 ? '早朝' : h < 10 ? '朝' : h < 13 ? '昼' : h < 16 ? '午後' : '夕方'; };
+
+/* ⑤-3 条件の自動取得 ― 場所と時間から、その時間帯の波・うねり・風・天気・水温・気温・潮を取る（無料・キー不要）
+   波・水温：Open-Meteo Marine／天気・風・気温：Open-Meteo（3か月より前は archive）／潮：NOAA（ハワイの観測所の近く）
+   ※沖の予報モデルの値で、ポイントで割れる波そのものではない。体感（feel）とは分けて保存する */
+const TIDE_ST = [{ id: '1612340', name: 'Honolulu', lat: 21.3033, lng: -157.8645 }, { id: '1612480', name: 'Mokuoloe', lat: 21.4331, lng: -157.79 }];
+const avg = a => { const v = a.filter(x => x != null && !isNaN(x)); return v.length ? v.reduce((p, x) => p + x, 0) / v.length : null; };
+const avgDir = a => { const v = a.filter(x => x != null); if (!v.length) return null; // 角度の平均（350°と10°の平均を0°にする）
+  const sn = v.reduce((p, d) => p + Math.sin(d * Math.PI / 180), 0), cs = v.reduce((p, d) => p + Math.cos(d * Math.PI / 180), 0);
+  return (Math.round(Math.atan2(sn, cs) * 180 / Math.PI) + 360) % 360; };
+const r1 = v => v == null ? null : Math.round(v * 10) / 10;
+async function fetchCond(lat, lng, date, start, end) {
+  const h0 = start ? +start.slice(0, 2) : 8, h1 = end ? Math.max(+end.slice(0, 2), h0) : h0 + 1;
+  const pick = (times, arr) => arr ? times.map((tm, i) => [+tm.slice(11, 13), arr[i]]).filter(([h]) => h >= h0 && h <= h1).map(([, v]) => v) : [];
+  const q = `latitude=${lat}&longitude=${lng}&start_date=${date}&end_date=${date}&timezone=auto`;
+  const old = (Date.now() - Date.parse(date + 'T12:00')) / 864e5 > 80;
+  const st = TIDE_ST.map(s => ({ ...s, d: distM({ lat, lng }, s) })).filter(s => s.d < 40000).sort((a, b) => a.d - b.d)[0];
+  const ymd = date.replace(/-/g, '');
+  const [m, w, td] = await Promise.allSettled([
+    getJSON(`https://marine-api.open-meteo.com/v1/marine?${q}&cell_selection=sea&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature,sea_level_height_msl`),
+    getJSON(`https://${old ? 'archive-api' : 'api'}.open-meteo.com/v1/${old ? 'archive' : 'forecast'}?${q}&hourly=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m`),
+    st ? getJSON(`https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=predictions&station=${st.id}&begin_date=${ymd}&end_date=${ymd}&datum=MLLW&units=english&time_zone=lst_ldt&interval=h&format=json&application=NamiClub`) : Promise.reject(new Error('no station')),
+  ]);
+  const c = { src: [], at: Date.now(), from: pad(h0) + ':00', to: pad(h1) + ':00' };
+  const trend = a => a.length >= 2 && a.at(-1) !== a[0] ? (a.at(-1) > a[0] ? 'rising' : 'falling') : null;
+  if (m.status === 'fulfilled') { const H = m.value.hourly, P = k => pick(H.time, H[k]);
+    Object.assign(c, { waveM: r1(avg(P('wave_height'))), wavePer: r1(avg(P('wave_period'))), waveDir: avgDir(P('wave_direction')),
+      swellM: r1(avg(P('swell_wave_height'))), swellPer: r1(avg(P('swell_wave_period'))), swellDir: avgDir(P('swell_wave_direction')),
+      sstC: r1(avg(P('sea_surface_temperature'))), grid: [m.value.latitude, m.value.longitude] });
+    if (!st) { const sl = P('sea_level_height_msl').filter(v => v != null); if (sl.length) { c.tideM = r1(avg(sl)); c.tideTrend = trend(sl); } }
+    c.src.push('Open-Meteo'); }
+  if (w.status === 'fulfilled') { const H = w.value.hourly, P = k => pick(H.time, H[k]);
+    const codes = P('weather_code').filter(v => v != null);
+    Object.assign(c, { airC: r1(avg(P('temperature_2m'))), windKmh: r1(avg(P('wind_speed_10m'))), windDir: avgDir(P('wind_direction_10m')), wcode: codes[Math.floor(codes.length / 2)] ?? null });
+    if (!c.src.includes('Open-Meteo')) c.src.push('Open-Meteo'); }
+  if (td.status === 'fulfilled' && td.value.predictions) { const pr = td.value.predictions, v = pick(pr.map(x => x.t.replace(' ', 'T')), pr.map(x => +x.v));
+    if (v.length) { c.tideFt = r1(avg(v)); c.tideTrend = trend(v.length >= 2 ? v : pick(pr.map(x => x.t.replace(' ', 'T')), pr.map(x => +x.v))) || null; c.tideSt = st.name; c.src.push('NOAA'); } }
+  for (const k in c) if (c[k] == null) delete c[k];
+  if (!c.src.length) throw (m.reason || w.reason || new Error('no data'));
+  return c;
+}
+// 表示：波は ft（日本語は m も）、風は 日本語 km/h・英語 mph、温度は 日本語 ℃・英語 °F
+const compass = d => d == null ? '' : ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][Math.round(d / 22.5) % 16];
+const ftOf = m => lang === 'en' ? `${(m * 3.281).toFixed(1)} ft` : `${(m * 3.281).toFixed(1)} ft（${m} m）`;
+const tempOf = c => lang === 'en' ? `${Math.round(c * 9 / 5 + 32)}°F` : `${c}℃`;
+const windOf = k => lang === 'en' ? `${Math.round(k * 0.621)} mph` : `${Math.round(k)} km/h`;
+function condText(c) {
+  const out = [], wx = TX._wx || EN._wx || {};
+  if (c.waveM != null) out.push(t('condWave', { h: ftOf(c.waveM), p: c.wavePer ? Math.round(c.wavePer) + 's' : '', d: compass(c.waveDir) }).trim());
+  if (c.swellM != null) out.push(t('condSwell', { h: ftOf(c.swellM), p: c.swellPer ? Math.round(c.swellPer) + 's' : '', d: compass(c.swellDir) }).trim());
+  if (c.windKmh != null) out.push(t('condWind', { d: compass(c.windDir), s: windOf(c.windKmh) }));
+  if (c.tideFt != null || c.tideM != null) out.push(t('condTide', { tr: c.tideTrend ? t(c.tideTrend === 'rising' ? 'tideRising' : 'tideFalling') : '', h: c.tideFt != null ? c.tideFt + ' ft' : c.tideM + ' m' }).trim());
+  if (c.sstC != null) out.push(t('condWater', { t: tempOf(c.sstC) }));
+  if (c.airC != null) out.push(t('condAir', { t: tempOf(c.airC) }));
+  if (c.wcode != null) { const k = Object.keys(wx).map(Number).filter(n => n <= c.wcode).pop(); if (k != null) out.push(wx[k]); }
+  return out;
+}
+const condKeyOf = () => { const p = formPos || spotPos(form.spot.value); return p ? [p.lat.toFixed(3), p.lng.toFixed(3), form.date.value, form.start.value, form.end.value].join(',') : ''; };
+function renderCond(state) {
+  const msg = k => `<p class="hint">${t(k)}</p>`;
+  $('condInfo').innerHTML = formCond
+    ? `<b>${t('condTitle')}</b><p>${esc(condText(formCond).join(' · '))}</p><small>${esc(t('srcLabel', { s: formCond.src.join(' / ') }))} · ${t('condNote')}</small>`
+    : msg(state === 'loading' ? 'condLoading' : state === 'offline' ? 'condOffline' : state === 'fail' ? 'condFail' : state === 'needTime' ? 'condNeedTime' : 'condNoPos');
+  $('feelSet').hidden = !formCond;
+}
+let condTimer = 0;
+function scheduleCond() { // 場所・日付・時間が変わったら、少し待ってから取り直す
+  clearTimeout(condTimer);
+  condTimer = setTimeout(async () => {
+    const key = condKeyOf(); if (!key || !form.date.value || !form.start.value) { if (!formCond) renderCond(key ? 'needTime' : ''); return; }
+    if (key === condKey && formCond) return;
+    if (offline || !navigator.onLine) { renderCond('offline'); return; }
+    renderCond('loading'); const p = formPos || spotPos(form.spot.value);
+    try { formCond = await fetchCond(p.lat, p.lng, form.date.value, form.start.value, form.end.value); condKey = key; renderCond(); saveDraft(); }
+    catch (e) { formCond = null; renderCond('fail'); }
+  }, 700);
+}
+form.addEventListener('change', e => { if (['date', 'start', 'end', 'spot'].includes(e.target.name)) scheduleCond(); });
+form.addEventListener('click', e => { if (e.target.closest('[data-pick="spot"],[data-near]')) scheduleCond(); });
+
+/* ⑤-4 話した（書いた）ことを、AIで項目に振り分ける ― 取り込み機能と同じ仕組み。確定と概算を分け、書いていないことは入れない */
+function fillPrompt(text) {
+  const ch = k => OPT[k].map(optL).join(' / '), d = k => TX._impf?.[k] ?? EN._impf?.[k] ?? '';
+  return `${pt('fillIntro')}
+
+${pt('fillRules', { date: form.date.value, start: form.start.value || '-', theme: form.theme.value || '-' })}
+
+${pt('impFormat')}
+{"start":"${d('start')}", "end":"${d('end')}", "rides":"${d('rides')}", "caught":"${d('caught')}", "takeoffs":"${d('takeoffs')}", "approx":"${d('approx')}",
+ "ach":"${d('ach')}", "rate":"${d('rate')}", "best":"${d('best')}", "longestSec":"${d('longestSec')}", "waveType":"${ch('waveType')} ${d('waveTypeNote')}",
+ "falls":["${d('falls')}: ${ch('falls')}"], "newSkill":"${d('newSkill')}", "next":"${d('next')}", "body":"${d('body')}"}
+
+${pt('impNotes')}
+${text}`;
+}
+function applyFill(o) { // AIの答えをフォームに入れる（数字・時間は上書き、文章は空欄のときだけ）
+  const r = cleanImport({ sessions: [{ date: form.date.value, ...o }] }).sessions[0] || {}, done = [];
+  const setV = (k, v) => { form[k].value = v; done.push(t(k === 'rides' ? 'ridesF' : k)); };
+  for (const k of ['start', 'end', 'rides', 'caught', 'takeoffs', 'longestSec']) if (r[k] != null) setV(k, r[k]);
+  for (const k of ['newSkill', 'next', 'body']) if (r[k] && !form[k].value.trim()) setV(k, r[k]);
+  for (const k of ['ach', 'rate', 'waveType']) if (r[k] != null) { const el = form.querySelector(`input[name=${k}][value="${CSS.escape(String(r[k]))}"]`); if (el) { el.checked = true; done.push(t(k)); } }
+  for (const v of r.falls || []) { const el = form.querySelector(`input[name=falls][value="${CSS.escape(v)}"]`); if (el) el.checked = true; }
+  if (r.falls?.length) done.push(t('falls'));
+  if (o.approx === true || o.approx === 'true') { form.countsApprox.checked = true; done.push(t('approxLabel')); }
+  if (o.best === true || o.best === 'true') { form.best.checked = true; done.push(t('bestPill')); }
+  $('fillMsg').textContent = done.length ? t('fillDone', { f: done.join(t('listSep')) }) : t('fillNone');
+  saveDraft(); scheduleCond();
+}
+$('aiFill').addEventListener('click', async () => {
+  const text = form.memo.value.trim(); if (!text) { $('fillMsg').textContent = t('fillNeed'); return; }
+  if (!store.get('namilog-gkey')) { $('fillMsg').textContent = t('fillNoKey'); return; }
+  const b = $('aiFill'); b.disabled = true; $('fillMsg').textContent = t('impWorking');
+  try { const o = parseJson(await askGemini([{ text: fillPrompt(text) }])); if (!o) throw new Error(t('impUnread')); applyFill(o); }
+  catch (e) { $('fillMsg').textContent = t('impFail', { e: (e.message || '').slice(0, 120) }); }
+  b.disabled = false;
+});
+$('chatFill').addEventListener('click', async () => {
+  const text = form.memo.value.trim(); if (!text) { $('fillMsg').textContent = t('fillNeed'); return; }
+  try { await navigator.clipboard.writeText(fillPrompt(text)); toast(t('copied')); } catch (e) { toast(t('copyFail')); }
+  $('fillPaste').hidden = false;
+});
+$('fillLoad').addEventListener('click', () => {
+  let o = null; try { o = parseJson($('fillAnswer').value.trim()); } catch (e) {}
+  if (!o) { $('fillMsg').textContent = t('impBadPaste'); return; }
+  if (o.sessions?.[0]) o = o.sessions[0];
+  applyFill(o); $('fillPaste').hidden = true; $('fillAnswer').value = '';
+});
+
 const DRAFT = 'namilog-draft';
 function saveDraft() { if (form.hidden || editing) return; store.set(DRAFT, JSON.stringify(readForm())); }
 form.addEventListener('input', saveDraft); form.addEventListener('change', saveDraft);
@@ -270,11 +518,19 @@ function openForm(rec) {
   let draft = null; if (!rec) { try { draft = JSON.parse(store.get(DRAFT) || 'null'); } catch (e) {} }
   const d = new Date();
   const base = rec || draft || {
-    date: today(), start: `${pad(d.getHours())}:${pad(Math.floor(d.getMinutes() / 15) * 15)}`,
+    date: today(), // 入水時刻は空欄（記録はたいてい海から上がったあとなので「いま」は違う。話した内容からAIが入れることもできる）
     spot: last?.spot || '', board: last?.board || myBoards()[0] || '', stance: last?.stance || (/グーフィー/.test(profile.stance || '') ? 'グーフィー' : 'レギュラー'),
-    theme: last?.next || themeL(last?.theme) || '', takeoffs: 0, caught: 0, rides: 0,
+    theme: last?.next || themeL(last?.theme) || '',
   };
   fillForm(base); drawPicks();
+  formPos = base.pos || null; formCond = base.cond || null; condKey = formCond ? condKeyOf() : '';
+  $('nearPicks').innerHTML = ''; $('posMsg').textContent = formPos?.src === 'gps' || formPos?.src === 'map' ? t('posSet', { lat: formPos.lat, lng: formPos.lng }) : '';
+  $('fillMsg').textContent = ''; $('fillPaste').hidden = true;
+  // 宿題のワンタップ：前回の宿題があれば「どうだった？」と聞く（答え＝今日のテーマの達成度）
+  const hwq = !rec && last?.next ? last.next : '';
+  $('achLegend').textContent = hwq ? t('hwAsk', { h: hwq }) : t('ach');
+  $('moreBox').open = !!rec; // 編集のときは詳しい項目も開いておく
+  renderCond(); scheduleCond();
   origMedia = rec?.media ? [...rec.media] : []; formMedia = [...(base.media || [])];
   drawFormMedia();
   form.hidden = false; $('openForm').hidden = true; $('homework').hidden = true;
@@ -299,16 +555,19 @@ form.addEventListener('submit', async e => {
   const rec = { ...readForm(), id: editing || undefined, updated: Date.now() };
   if (old?.advice) rec.advice = old.advice;
   for (const k of ['seedId', 'dateNote', 'size']) if (old?.[k]) rec[k] = old[k]; // size は旧形式。フォームにはもう無いので引き継ぐ
-  if (!rec.date || !rec.spot) { toast(t('needDateSpot')); return; }
+  if (!rec.date || (!rec.spot && !rec.pos)) { toast(t('needDateSpot')); return; }
+  if (!rec.timeOfDay && rec.start) rec.timeOfDay = todOf(rec.start); // 時間帯は入水時刻から自動
   const withCoach = e.submitter?.dataset.coach === '1';
   const btns = [$('saveBtn'), $('saveCoach')]; btns.forEach(b => b.disabled = true);
   try {
-    const saved = await saveRec(rec);
+    const saved = await saveOrQueue(rec);
     console.log('保存できた', saved); // 確認用：保存したデータを開発者ツールのConsoleに出す
-    if (old) dropMedia(origMedia.filter(o => !formMedia.some(m => m.path === o.path)));
-    else store.set(DRAFT, '');
-    closeForm(true); render();
-    if (withCoach) { openAdv.add(saved.id); goTo(saved.id); askCoach(saved.id); }
+    if (old && !saved.pending) dropMedia(origMedia.filter(o => !formMedia.some(m => m.path === o.path)));
+    if (!old) store.set(DRAFT, '');
+    if (!saved.pending) rememberSpot(rec);
+    closeForm(true); render(); cacheAll();
+    if (saved.pending) toast(t('savedLocal'));
+    else if (withCoach) { openAdv.add(saved.id); goTo(saved.id); askCoach(saved.id); }
     else toast(old ? t('changed') : t('saved'));
   } catch (err) { toast(t('saveFail', { e: err.message || 'error' })); }
   btns.forEach(b => b.disabled = false);
@@ -329,6 +588,9 @@ const uniq = a => [...new Set(a.filter(Boolean))];
 const md = s => { const [, m, d] = s.split('-'); return `${+m}/${+d}`; };
 
 function render() {
+  const nq = queue.get().length;
+  if (offline) setStatus(t('offlineView') + (nq ? ' · ' + t('pendingN', { n: nq }) : ''), true);
+  else if (loaded) setStatus(t('synced') + (nq ? ' · ' + t('pendingN', { n: nq }) : ''), !!nq);
   const all = sorted();
   const ym = today().slice(0, 7);
   const mins = all.reduce((s, x) => s + (x.mins || 0), 0), rides = all.reduce((s, x) => s + (x.rides || 0), 0);
@@ -371,12 +633,13 @@ function logHtml(x) {
   const swell = [x.swellDir ? t('swellOf', { d: optL(x.swellDir) }) : '', x.period ? t('sec', { n: x.period }) : ''].filter(Boolean).join(' ');
   const wind = [optL(x.wind || ''), x.windStr && x.windStr !== '無風' ? t('windOf', { s: optL(x.windStr) }) : optL(x.windStr || '')].filter(Boolean).join(' ');
   const meta = [x.mins ? fmtH(x.mins) : '', optL(x.weather || ''), swell, wind, optL(x.tide || ''), nameL(x.board), optL(x.stance || '')].filter(Boolean).map(esc).join(' · ');
-  const counts = [x.takeoffs != null && x.takeoffs !== 0 ? t('tries', { n: x.takeoffs }) : '', x.caught ? t('caughtN', { n: x.caught }) : '', x.rides ? t('ridesN', { n: x.rides }) : ''].filter(Boolean).join(' / ');
+  const ap = n => (x.approx ? t('about') : '') + n; // 「だいたい」のときは「約」を付ける
+  const counts = [x.takeoffs != null && x.takeoffs !== 0 ? t('tries', { n: ap(x.takeoffs) }) : '', x.caught ? t('caughtN', { n: ap(x.caught) }) : '', x.rides ? t('ridesN', { n: ap(x.rides) }) : ''].filter(Boolean).join(' / ');
   const wt = x.waveType ? `<span class="pill ${x.waveType === 'A中心' ? 'a' : x.waveType === 'B中心' ? 'b' : ''}">${esc(optL(x.waveType))}</span>` : '';
   const L = (label, v) => v ? `<p class="line"><small>${label}</small>${esc(v)}</p>` : '';
   const del = confirmId === x.id;
   return `<article class="log" id="log-${esc(x.id)}"><div class="when"><b>${d.getMonth() + 1}/${d.getDate()}</b><span>(${DOW[d.getDay()]}) ${esc(time)}</span></div>
-  <div><h3>${esc(nameL(x.spot))}${x.sizeFt || x.size ? `<span class="pill">${esc(x.sizeFt || optL(x.size))}</span>` : ''}${wt}</h3>
+  <div><h3>${esc(nameL(x.spot) || t('pinned'))}${x.best ? `<span class="pill best">${t('bestPill')}</span>` : ''}${x.pending ? `<span class="pill wait">${t('pendingTag')}</span>` : ''}${x.sizeFt || x.size ? `<span class="pill">${esc(x.sizeFt || optL(x.size))}</span>` : ''}${wt}</h3>
   ${x.dateNote ? `<p class="note">※ ${esc(x.dateNote)}</p>` : ''}
   ${meta ? `<p class="meta">${meta}</p>` : ''}
   ${counts ? `<p class="meta">${esc(counts)}${x.paddle ? ' · ' + esc(t('paddleOf', { s: lvL('paddle', x.paddle) })) : ''}</p>` : ''}
@@ -387,6 +650,7 @@ function logHtml(x) {
   ${x.body ? `<p class="body">${esc(t('bodyL', { s: x.body }))}</p>` : ''}
   ${L(t('englishL'), x.english)}${L(t('forecastL'), x.forecast)}
   ${x.media?.length ? `<div class="media" style="margin-top:8px">${x.media.map(m => thumbHtml(m, false)).join('')}</div>` : ''}
+  ${x.cond ? `<p class="cline">🌊 ${esc(condText(x.cond).join(' · '))}${x.feel ? ` · ${esc(t('feltAs', { f: optL(x.feel) }))}` : ''}<br><small>${esc(t('srcLabel', { s: (x.cond.src || []).join(' / ') }))} · ${t('condNote')}</small></p>` : ''}
   ${coachHtml(x)}
   <div class="foot2">${x.rate ? `<span class="st" aria-label="${t('rateAria', { n: x.rate })}">${'★'.repeat(x.rate)}${'☆'.repeat(5 - x.rate)}</span>` : '<span></span>'}
   <span><button class="mini" data-edit="${esc(x.id)}">${t('edit')}</button> <button class="mini${del ? ' warn' : ''}" data-del="${esc(x.id)}">${del ? t('delSure') : t('del')}</button></span></div>
@@ -401,8 +665,9 @@ $('growthBox').addEventListener('click', e => { const b = e.target.closest('[dat
 $('list').addEventListener('toggle', e => { const d = e.target; if (d.dataset?.adv) d.open ? openAdv.add(d.dataset.adv) : openAdv.delete(d.dataset.adv); }, true);
 $('list').addEventListener('click', async e => {
   if (e.target.closest('[data-view]')) return openViewer(e);
-  const t = e.target.closest('button'); if (!t) return;
+  const t = e.target.closest('button'); if (!t) return; // ※この中の t はボタン（文字の t() は window.T で呼ぶ）
   const ds = t.dataset;
+  const rid = ds.coach || ds.chat || ds.savepaste || ds.hw; if (rid && String(rid).startsWith('q-')) { toast(window.T('pendingWait')); return; }
   if (ds.coach) { openAdv.add(ds.coach); askCoach(ds.coach); return; }
   if (ds.chat) { copyForChat(ds.chat); return; }
   if (ds.savepaste) { savePasted(ds.savepaste); return; }
@@ -448,8 +713,9 @@ const brief = r => {
   const o = [['date', r.date + (r.dateNote ? ` (${r.dateNote})` : '')], ['time', r.start ? `${r.start}–${r.end || ''}` : optL(r.timeOfDay || '')],
     ['spot', nameL(r.spot)], ['board', nameL(r.board)], ['stance', optL(r.stance || '')], ['weather', optL(r.weather || '')], ['size', r.sizeFt || optL(r.size || '')],
     ['swellDir', optL(r.swellDir || '')], ['period', r.period], ['wind', [r.wind, r.windStr].filter(Boolean).map(optL).join(' ')], ['tide', optL(r.tide || '')],
-    ['forecast', r.forecast], ['theme', themeL(r.theme)], ['ach', r.ach ? `${r.ach}/5 (${lvL('ach', r.ach)})` : ''], ['takeoffs', r.takeoffs], ['caught', r.caught],
-    ['rides', r.rides], ['waveType', optL(r.waveType || '')], ['paddle', r.paddle ? lvL('paddle', r.paddle) : ''], ['longest', [r.longestSec ? t('sec', { n: r.longestSec }) : '', r.longest].filter(Boolean).join(' · ')],
+    ['forecast', r.forecast], ['theme', themeL(r.theme)], ['ach', r.ach ? `${r.ach}/5 (${lvL('ach', r.ach)})` : ''], ['takeoffs', r.takeoffs && r.approx ? t('about') + r.takeoffs : r.takeoffs], ['caught', r.caught && r.approx ? t('about') + r.caught : r.caught],
+    ['rides', r.rides && r.approx ? t('about') + r.rides : r.rides], ['best', r.best ? t('bestPill') : ''],
+    ['cond', r.cond ? condText(r.cond).join(' · ') + ' (' + t('condNote') + ')' : ''], ['feel', r.feel ? optL(r.feel) : ''], ['waveType', optL(r.waveType || '')], ['paddle', r.paddle ? lvL('paddle', r.paddle) : ''], ['longest', [r.longestSec ? t('sec', { n: r.longestSec }) : '', r.longest].filter(Boolean).join(' · ')],
     ['falls', (r.falls || []).map(optL).join(t('listSep'))], ['newSkill', r.newSkill], ['growth', r.growth], ['next', r.next], ['memo', r.memo],
     ['body', r.body], ['english', r.english], ['rate', r.rate ? r.rate + '/5' : '']];
   const out = {};
@@ -786,9 +1052,9 @@ $('impPreview').addEventListener('click', e => { if (e.target.id === 'impSave') 
 $('copyCsv').addEventListener('click', async () => {
   // 見出しは選んだ言語。選択肢も表示名にする（数字の項目はそのまま）
   const cols = ['date', 'start', 'end', 'timeOfDay', 'spot', 'board', 'stance', 'weather', 'sizeFt', 'size', 'swellDir', 'period', 'wind', 'windStr', 'tide', 'forecast',
-    'theme', 'ach', 'takeoffs', 'caught', 'rides', 'waveType', 'paddle', 'longestSec', 'longest', 'falls', 'newSkill', 'growth', 'next', 'memo', 'body', 'english', 'rate'];
+    'theme', 'ach', 'takeoffs', 'caught', 'rides', 'waveType', 'paddle', 'longestSec', 'longest', 'falls', 'newSkill', 'growth', 'next', 'memo', 'body', 'english', 'rate', 'approx', 'best', 'feel', 'lat', 'lng', 'cond'];
   const c = v => '"' + String(Array.isArray(v) ? v.map(optL).join(t('listSep')) : optL(v ?? '')).replace(/"/g, '""') + '"';
-  const csv = [cols.map(fld).join(','), ...sorted().map(r => cols.map(k => c(k === 'spot' || k === 'board' ? nameL(r[k]) : k === 'theme' ? themeL(r[k]) : r[k])).join(','))].join('\n');
+  const csv = [cols.map(fld).join(','), ...sorted().map(r => cols.map(k => c(k === 'spot' || k === 'board' ? nameL(r[k]) : k === 'theme' ? themeL(r[k]) : k === 'lat' || k === 'lng' ? r.pos?.[k] : k === 'cond' ? (r.cond ? condText(r.cond).join(' · ') : '') : r[k])).join(','))].join('\n');
   try { await navigator.clipboard.writeText(csv); toast(t('csvCopied')); } catch (e) { toast(t('copyFail')); }
 });
 $('logout').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
@@ -798,12 +1064,18 @@ async function start() {
   const C = window.NAMILOG_CONFIG || {};
   if (!C.SUPABASE_URL || !C.SUPABASE_ANON_KEY || !window.supabase) { $('setupView').hidden = false; return; }
   sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
-  const { data } = await sb.auth.getSession();
-  if (!data.session) { $('loginView').hidden = false; return; }
-  user = data.session.user;
+  let session = null, err = null;
+  try { const r = await withTimeout(sb.auth.getSession(), 8000); session = r.data?.session; err = r.error; } catch (e) { err = e; }
+  const cache = readCache();
+  const useCache = () => { items = cache.items || []; profile = cache.profile || {}; mergeQueue(); offline = true; };
+  if (!session) {
+    if (cache && (err || !navigator.onLine)) { user = { id: cache.uid, email: cache.email }; useCache(); $('appView').hidden = false; render(); return; }
+    $('loginView').hidden = false; return;
+  }
+  user = session.user;
   $('appView').hidden = false; render();
-  try { await loadAll(); setStatus(t('synced')); }
-  catch (e) { setStatus(t('loadFail', { e: e.message || e.code || '' }), true); }
+  try { await withTimeout(loadAll(), 15000); flushQueue(); }
+  catch (e) { if (cache && cache.uid === user.id) useCache(); else setStatus(t('loadFail', { e: e.message || e.code || '' }), true); }
   render();
 }
 async function auth(signup) {
@@ -817,7 +1089,7 @@ async function auth(signup) {
 }
 $('loginForm').addEventListener('submit', e => { e.preventDefault(); auth(false); });
 $('signupBtn').addEventListener('click', () => auth(true));
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && user) loadAll().then(render).catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && user && !offline) loadAll().then(() => { render(); flushQueue(); }).catch(() => {}); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 start();

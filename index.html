@@ -83,6 +83,18 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
 .picks{display:flex;flex-wrap:wrap;gap:7px}
 .picks button{min-height:42px;padding:0 13px;border-radius:999px;background:var(--chip);border:1px solid var(--line);font-size:15px;color:var(--ink);font-weight:400}
 .actions .btn{padding:0 10px}
+.quick{padding-top:4px}
+.locbtns{display:flex;gap:8px;flex-wrap:wrap}
+.locbtns button{min-height:42px;padding:0 14px;border-radius:12px;border:1px solid var(--teal);background:transparent;color:var(--teal);font-weight:700;font-size:14px}
+.near-l{font-size:13px;color:var(--mute);align-self:center}
+.condbox{background:var(--chip);border-radius:14px;padding:12px;display:grid;gap:8px;font-size:14px}
+.condbox p{margin:0}.condbox small{color:var(--mute);font-size:12px}
+.approx{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute);font-weight:600;min-height:42px}
+.approx input{width:22px;height:22px;accent-color:var(--teal)}
+.subh{margin:8px 0 0;font-weight:900;color:var(--teal);font-size:15px}
+.cline{margin:6px 0 0;font-size:13px;color:var(--mute)}
+.pill.best{background:var(--coral)}.pill.wait{background:#8a7a40}
+#map{height:62dvh;border-radius:14px;border:1px solid var(--line)}
 .picks button{white-space:nowrap}
 .picks button.on{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700}
 .places{list-style:none;margin:0;padding:0;display:grid;gap:6px}
@@ -246,64 +258,72 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
       <button class="big" id="openForm" type="button" data-i18n="openForm">＋ 今日のセッションを記録</button>
 
       <form id="form" autocomplete="off" hidden>
-        <details class="grp" open><summary data-i18n="gWhen">いつ・どこで</summary><div class="gbody">
+        <!-- すぐ記録：ここだけ入れれば保存できる。分からない項目は空欄のままでOK -->
+        <div class="gbody quick">
           <div class="row">
             <label class="f"><span data-i18n="date">日付</span><input type="date" name="date" required></label>
             <label class="f"><span data-i18n="start">入水</span><input type="time" name="start"></label>
             <label class="f"><span data-i18n="end">終了</span><input type="time" name="end"></label>
           </div>
-          <fieldset><legend data-i18n="timeOfDay">時間帯（時刻がわからないとき）</legend><div class="chips" data-chips="timeOfDay"></div></fieldset>
-          <div class="gbody" style="padding:0">
-            <div class="f"><label class="f"><span data-i18n="spot">ポイント</span><input type="text" name="spot" list="spotList" placeholder="例：Canoes" data-i18n-ph="spotPh" required></label><div class="picks" id="spotPicks"></div></div>
-            <div class="f"><label class="f"><span data-i18n="board">ボード</span><input type="text" name="board" list="boardList" placeholder="例：10'0 ソフト" data-i18n-ph="boardPh"></label><div class="picks" id="boardPicks"></div></div>
+          <div class="f">
+            <label class="f"><span data-i18n="spot">ポイント</span><input type="text" name="spot" list="spotList" placeholder="例：Canoes" data-i18n-ph="spotPh"></label>
+            <div class="picks" id="spotPicks"></div>
+            <div class="locbtns"><button type="button" id="gpsBtn" data-i18n="gps">📍 ここで入った</button><button type="button" id="mapBtn" data-i18n="mapBtn">🗺 地図で選ぶ</button></div>
+            <div class="picks" id="nearPicks"></div>
+            <p class="hint" id="posMsg" aria-live="polite"></p>
           </div>
-          <fieldset><legend data-i18n="stance">スタンス</legend><div class="chips" data-chips="stance"></div></fieldset>
-        </div></details>
+          <!-- 自動で取得した沖の推定コンディション（体感とは別に保存） -->
+          <div class="condbox" id="condBox"><div id="condInfo"></div>
+            <fieldset id="feelSet" hidden><legend data-i18n="feel">体感はどうだった？</legend><div class="chips" data-chips="feel"></div></fieldset></div>
+          <label class="f"><span data-i18n="talk">今日のこと</span><textarea name="memo" rows="4" data-i18n-ph="talkPh"></textarea></label>
+          <p class="hint" data-i18n="talkHint">キーボードのマイクで話すだけでOK。</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="aiFill" data-i18n="aiFill">AIで項目に振り分け</button><button class="btn" type="button" id="chatFill" data-i18n="chatFill">いつものAIで振り分け</button></div>
+          <div class="paste" id="fillPaste" hidden><p data-i18n-html="fillPasteHelp"></p><textarea id="fillAnswer" data-i18n-ph="pastePh"></textarea><button class="btn pri" type="button" id="fillLoad" data-i18n="impLoad">読み込む</button></div>
+          <p class="hint" id="fillMsg" aria-live="polite"></p>
+          <!-- 宿題のワンタップ：前回の宿題がどれくらいできたか＝今日のテーマの達成度 -->
+          <fieldset><legend id="achLegend" data-i18n="ach">テーマの達成度</legend><div class="chips lv" data-chips="ach"></div></fieldset>
+          <div class="row">
+            <div class="f"><span data-i18n="ridesF">立って滑れた</span><div class="stepper" data-step-for="rides"></div></div>
+            <div class="f"><span data-i18n="caught">自分でパドルしてキャッチ</span><div class="stepper" data-step-for="caught"></div></div>
+            <label class="approx"><input type="checkbox" name="countsApprox"><span data-i18n="approxLabel">だいたい</span></label>
+          </div>
+          <fieldset><legend data-i18n="rate">満足度</legend><div class="chips" data-chips="rate"></div></fieldset>
+          <label class="approx"><input type="checkbox" name="best"><span data-i18n="best">⭐ 過去一（自己ベスト）</span></label>
+          <div class="f"><label class="f"><span data-i18n="board">ボード</span><input type="text" name="board" list="boardList" placeholder="例：10'0 ソフト" data-i18n-ph="boardPh"></label><div class="picks" id="boardPicks"></div></div>
+          <div class="f"><span data-i18n="media">写真・動画</span>
+            <div class="media" id="formMedia"></div>
+            <p class="hint" data-i18n="mediaHint">写真は自動で小さくして保存。</p>
+          </div>
+        </div>
 
-        <details class="grp" open><summary data-i18n="gCond">コンディション</summary><div class="gbody">
+        <!-- 詳しく記録したいときだけ開く -->
+        <details class="grp" id="moreBox"><summary data-i18n="gMore">詳しく記録する（任意）</summary><div class="gbody">
+          <label class="f"><span data-i18n="theme">練習テーマ</span><input type="text" name="theme" list="themeList" placeholder="例：座ったまま180度ターン" data-i18n-ph="themePh"></label>
+          <div class="presets" id="themePresets"></div>
+          <fieldset><legend data-i18n="timeOfDay">時間帯</legend><div class="chips" data-chips="timeOfDay"></div></fieldset>
+          <fieldset><legend data-i18n="stance">スタンス</legend><div class="chips" data-chips="stance"></div></fieldset>
+          <p class="subh" data-i18n="feltCond">体感のコンディション</p>
           <fieldset><legend data-i18n="weather">天気</legend><div class="chips" data-chips="weather"></div></fieldset>
           <fieldset><legend data-i18n="size">波のサイズ（体感）</legend><div class="chips" data-chips="sizeFt"></div></fieldset>
-          <fieldset><legend data-i18n="swellDir">うねりの向き（どこから来たか）</legend><div class="chips" data-chips="swellDir"></div></fieldset>
-          <div class="row">
-            <label class="f"><span data-i18n="period">周期（秒）</span><input type="number" name="period" min="0" max="30" inputmode="numeric" placeholder="例：12" data-i18n-ph="periodPh"></label>
-          </div>
+          <fieldset><legend data-i18n="swellDir">うねりの向き</legend><div class="chips" data-chips="swellDir"></div></fieldset>
+          <div class="row"><label class="f"><span data-i18n="period">周期（秒）</span><input type="number" name="period" min="0" max="30" inputmode="numeric" placeholder="例：12" data-i18n-ph="periodPh"></label></div>
           <fieldset><legend data-i18n="wind">風（岸に対して）</legend><div class="chips" data-chips="wind"></div></fieldset>
           <fieldset><legend data-i18n="windStr">風の強さ</legend><div class="chips" data-chips="windStr"></div></fieldset>
           <fieldset><legend data-i18n="tide">潮</legend><div class="chips" data-chips="tide"></div></fieldset>
-          <label class="f"><span data-i18n="forecast">予報メモ（実際の波とは別に）</span><input type="text" name="forecast" placeholder="例：南岸 2〜3ft、東の風" data-i18n-ph="forecastPh"></label>
-        </div></details>
-
-        <details class="grp" open><summary data-i18n="gTheme">今日のテーマ</summary><div class="gbody">
-          <label class="f"><span data-i18n="theme">練習テーマ</span><input type="text" name="theme" list="themeList" placeholder="例：座ったまま180度ターン" data-i18n-ph="themePh"></label>
-          <div class="presets" id="themePresets"></div>
-          <fieldset><legend data-i18n="ach">テーマの達成度</legend><div class="chips lv" data-chips="ach"></div></fieldset>
-        </div></details>
-
-        <details class="grp" open><summary data-i18n="gWaves">乗った波</summary><div class="gbody">
-          <div class="row">
-            <div class="f"><span data-i18n="takeoffs">テイクオフに挑戦</span><div class="stepper" data-step-for="takeoffs"></div></div>
-            <div class="f"><span data-i18n="caught">波をキャッチ</span><div class="stepper" data-step-for="caught"></div></div>
-            <div class="f w2"><span data-i18n="ridesF">立って滑れた</span><div class="stepper" data-step-for="rides"></div></div>
-          </div>
-          <fieldset><legend data-i18n="waveType">乗った波の種類（A＝崩れる前／B＝白波）</legend><div class="chips" data-chips="waveType"></div></fieldset>
+          <label class="f"><span data-i18n="forecast">予報メモ</span><input type="text" name="forecast" placeholder="例：南岸 2〜3ft、東の風" data-i18n-ph="forecastPh"></label>
+          <p class="subh" data-i18n="gWaves">乗った波</p>
+          <div class="row"><div class="f"><span data-i18n="takeoffs">テイクオフに挑戦</span><div class="stepper" data-step-for="takeoffs"></div></div></div>
+          <fieldset><legend data-i18n="waveType">乗った波の種類</legend><div class="chips" data-chips="waveType"></div></fieldset>
           <fieldset><legend data-i18n="paddle">パドリングの感覚</legend><div class="chips" data-chips="paddle"></div></fieldset>
           <label class="f"><span data-i18n="longestSec">いちばん長く乗れた波（秒）</span><input type="number" name="longestSec" min="0" max="120" inputmode="numeric" placeholder="例：8" data-i18n-ph="longestSecPh"></label>
-          <label class="f"><span data-i18n="longest">いちばん長く乗れた波</span><textarea name="longest" placeholder="例：早めにパドルを始めたら、波が大きくなるところで滑り出せた" data-i18n-ph="longestPh"></textarea></label>
-          <fieldset><legend data-i18n="falls">落ちた・失敗した原因（いくつでも）</legend><div class="chips" data-multi="falls"></div></fieldset>
-        </div></details>
-
-        <details class="grp" open><summary data-i18n="gReflect">ふり返り</summary><div class="gbody">
-          <label class="f"><span data-i18n="newSkill">新しくできるようになったこと</span><input type="text" name="newSkill" placeholder="例：座ったまま向きを変えられた" data-i18n-ph="newSkillPh"></label>
+          <label class="f"><span data-i18n="longest">いちばん長く乗れた波のメモ</span><textarea name="longest" data-i18n-ph="longestPh"></textarea></label>
+          <fieldset><legend data-i18n="falls">落ちた・失敗した原因</legend><div class="chips" data-multi="falls"></div></fieldset>
+          <p class="subh" data-i18n="gReflect">ふり返り</p>
+          <label class="f"><span data-i18n="newSkill">新しくできるようになったこと</span><input type="text" name="newSkill" data-i18n-ph="newSkillPh"></label>
           <label class="f"><span data-i18n="growth">前回からの成長</span><input type="text" name="growth"></label>
-          <label class="f"><span data-i18n="next">次回の宿題（次に記録するとき上に出ます）</span><input type="text" name="next" placeholder="例：波が来る3秒前からパドル開始" data-i18n-ph="nextPh"></label>
-          <label class="f"><span data-i18n="memo">気づき・気持ち</span><textarea name="memo"></textarea></label>
-          <label class="f"><span data-i18n="body">体の痛み・擦れ</span><input type="text" name="body" placeholder="例：胸の擦れなし（ラッシュガード着用）" data-i18n-ph="bodyPh"></label>
-          <label class="f"><span data-i18n="english">英語メモ（サーフィン用語・聞きたいこと）</span><textarea name="english" placeholder="例：pearling＝ノーズが刺さること" data-i18n-ph="englishPh"></textarea></label>
-          <fieldset><legend data-i18n="rate">満足度</legend><div class="chips" data-chips="rate"></div></fieldset>
-          <div class="f"><span data-i18n="media">写真・動画</span>
-            <div class="media" id="formMedia"></div>
-            <p class="hint" data-i18n="mediaHint">写真は自動で小さくして保存。動画は1本50MBまで（短めに）。コーチは写真を最大3枚見ます。</p>
-          </div>
+          <label class="f"><span data-i18n="next">次回の宿題</span><input type="text" name="next" data-i18n-ph="nextPh"></label>
+          <label class="f"><span data-i18n="body">体の痛み・擦れ</span><input type="text" name="body" data-i18n-ph="bodyPh"></label>
+          <label class="f"><span data-i18n="english">英語メモ</span><textarea name="english" data-i18n-ph="englishPh"></textarea></label>
         </div></details>
 
         <div class="actions">
@@ -412,6 +432,17 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
         <p class="hint" id="whoami"></p>
       </div>
     </section>
+  </div></div>
+</div>
+
+<!-- 地図で場所を選ぶ画面（地図は Leaflet＋OpenStreetMap。開いたときだけ読み込む） -->
+<div class="sheet" id="mapSheet" hidden>
+  <header class="band top"><div class="wrap bar"><h1 data-i18n="mapTitle">地図で場所を選ぶ</h1><button class="gear" id="mapClose" type="button" aria-label="閉じる" data-i18n-aria="close">×</button></div></header>
+  <div class="band"><div class="wrap" style="display:grid;gap:10px">
+    <p class="hint" data-i18n="mapHint">サーフィンした場所をタップ。</p>
+    <div id="map"></div>
+    <p class="hint" id="mapMsg" aria-live="polite"></p>
+    <button class="big" type="button" id="mapUse" data-i18n="mapUse">この場所にする</button>
   </div></div>
 </div>
 
