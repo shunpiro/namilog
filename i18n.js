@@ -86,9 +86,18 @@ window.NAMILOG_I18N = {
     placeFail: 'Could not save ({e})', notLoaded: 'your data hasn’t loaded yet',
     // すぐ記録・場所・自動取得・AI振り分け・オフライン
     talk: 'Today’s session', talkPh: 'e.g. Surfed about 4 to 6. Best session ever! Rode maybe 6 waves, caught about 3 on my own paddling…',
-    talkHint: 'Just talk with the keyboard mic. Say when, how many waves, how it went — AI can fill in the fields.',
+    talkHint: 'What you say with 🎙 lands here. You can also type, or use the keyboard mic, then “Fill in with AI coach”.',
     aiFill: 'Fill in with AI coach', chatFill: 'Fill in with your own AI',
     fillPasteHelp: '① Instructions copied → paste them into your own AI (ChatGPT, Claude, Gemini…)<br>② Paste its whole answer (starts with { ) below and tap "Load"',
+    recStart: '🎙 Talk about today', recMore: '🎙 Add more by voice', recStop: '⏹ Done talking', recCancel: 'Cancel', recMax: 'up to 5 min',
+    guideTitle: 'Just talk — any order is fine', gHw: 'How did your homework go? “{h}”', gTime: 'When did you go in and out?', gSpot: 'Where did you surf?',
+    gCount: 'How many waves did you ride standing up? How many did you catch by your own paddling?', gGood: 'What went well? What went wrong, and why?',
+    gNext: 'What do you want to try next time?', gBody: 'Any pain or rashes?', gRate: 'How satisfied are you with today (1–5)?',
+    recNoKey: 'Talking needs the AI coach key (Gemini, ⚙︎ Settings). For now, use the keyboard mic in “Today’s session”.',
+    recNoMic: 'Couldn’t use the microphone. Allow it in Settings, or use the keyboard mic.', recWorking: 'Turning your voice into text…',
+    recSaved: 'Recording kept on this phone ({s}s). Tap “Transcribe” when you have signal.', recPendAgain: 'A recording ({s}s) is waiting.',
+    recRun: 'Transcribe', recDrop: 'Discard', recFail: 'Couldn’t transcribe: {e}. The recording is kept — try again later.', recShort: 'Too short — try again.',
+    recDone: 'Added what you said to “Today’s session”.', missing: 'Still empty: {f}. Talk again, or tap to fill in.', allSet: 'All the main fields are filled in 👍',
     fillDone: 'AI filled in: {f}. Check and fix if needed.', fillNone: 'Nothing to fill in from this text.', fillNeed: 'Write or say something about today first',
     fillNoKey: 'The AI coach key (Gemini) isn’t set. Use "Fill in with your own AI", or add a key in ⚙︎ Settings.',
     hwAsk: 'How did last homework go? “{h}”', approxLabel: 'Roughly', about: '~', best: '⭐ Best session ever', bestPill: 'Best ever',
@@ -196,6 +205,7 @@ Split them into one record per surf session and return only JSON in the [Format]
 - Keep the user’s own wording as much as possible, in the language of the notes. Content not tied to a single session (level, challenges, goals, gear, feelings…) goes into "profile".`,
       impFormat: '[Format] (descriptions of the values; omit unknown fields)', impNotes: '[Notes]',
       fillIntro: `You fill in one surf session record for the app "Nami Club" from what the surfer said or wrote about today. Return only JSON in the [Format] below (no explanation, no code block).`,
+      voiceIntro: `You fill in one surf session record for the app "Nami Club". The attached audio is the surfer talking about today's session. First write down exactly what they said as "transcript" (in the language(s) they spoke, mixed languages as-is, no summary; drop only fillers like "uh"). Then fill in the other fields from it. Return only JSON in the [Format] below (no explanation, no code block).`,
       fillRules: `[Rules]
 - Only use what is in the text. Omit anything not said. Never guess numbers.
 - If counts are said roughly ("about", "maybe", "くらい"), still give the number and set "approx": true.
@@ -204,7 +214,7 @@ Split them into one record per surf session and return only JSON in the [Format]
 - For fields with choices, use one of the listed words exactly.`,
     },
     _impf: {
-      date: 'YYYY-MM-DD', dateNote: 'note about the date', start: 'time in HH:MM', end: 'time out HH:MM', spot: 'spot name', board: 'board',
+      transcript: 'everything they said, written down as-is', date: 'YYYY-MM-DD', dateNote: 'note about the date', start: 'time in HH:MM', end: 'time out HH:MM', spot: 'spot name', board: 'board',
       period: 'period (seconds)', forecast: 'forecast notes', theme: 'focus / what was practiced', ach: 'achievement of the focus, a number 1–5',
       takeoffs: 'number of take-off attempts', caught: 'number of waves caught by their own paddling (number)', approx: 'true if counts are approximate ("about", "maybe"), else false', best: 'true only if they say it was their best session ever', rides: 'number of rides standing up',
       waveTypeNote: '(A = clean unbroken wave, B = broken whitewater)', paddle: 'paddling 1–5 (1 = exhausting, 5 = on fire)',
@@ -286,9 +296,18 @@ Split them into one record per surf session and return only JSON in the [Format]
     placeFail: '保存できませんでした（{e}）', notLoaded: 'データの読み込みがまだです',
     // すぐ記録・場所・自動取得・AI振り分け・オフライン
     talk: '今日のこと', talkPh: '例：4時くらいから6時くらいまで。過去一だった！多分6回くらい乗って、3回くらいは自分でパドルしてキャッチできた…',
-    talkHint: 'キーボードのマイクで話すだけでOK。いつ・何本・どうだったかを話すと、AIが項目に振り分けます。',
+    talkHint: '🎙で話した内容はここに入ります。文字やキーボードのマイクで書いて「AIで項目に振り分け」でもOK',
     aiFill: 'AIコーチで振り分け', chatFill: 'いつものAIで振り分け',
     fillPasteHelp: '① 指示書をコピーしました → ChatGPT・Claude・Geminiなど、いつものAIに貼り付け<br>② 返ってきた答え（{ で始まる文字）を全部コピーして下に貼り、「読み込む」',
+    recStart: '🎙 話して振り返る', recMore: '🎙 追加で話す', recStop: '⏹ 話し終わった', recCancel: 'やめる', recMax: '最長5分',
+    guideTitle: '思いつくままに、順番はバラバラでOK', gHw: '前回の宿題「{h}」はどうだった？', gTime: '何時から何時まで入った？', gSpot: 'どこで入った？',
+    gCount: '何本立って滑れた？ 自分でパドルしてキャッチできたのは？', gGood: 'うまくいったこと、失敗したことと、その原因は？',
+    gNext: '次にやってみたいことは？', gBody: '体の痛みや擦れはある？', gRate: '今日の満足度は（1〜5）？',
+    recNoKey: '話して振り返るには AIコーチのキー（Gemini、⚙︎設定）が必要です。今は「今日のこと」でキーボードのマイクを使ってください',
+    recNoMic: 'マイクを使えませんでした。設定でマイクを許可するか、キーボードのマイクを使ってください', recWorking: '声を文字にしています…',
+    recSaved: '録音をこの端末に置いておきました（{s}秒）。電波があるときに「文字にする」を押してください', recPendAgain: 'まだ文字にしていない録音があります（{s}秒）',
+    recRun: '文字にする', recDrop: '捨てる', recFail: '文字にできませんでした：{e}。録音は残してあるので、あとでもう一度どうぞ', recShort: '短すぎました。もう一度どうぞ',
+    recDone: '話した内容を「今日のこと」に入れました', missing: 'まだ空欄：{f}。もう一度話すか、タップで入れてください', allSet: '主な項目はそろいました 👍',
     fillDone: 'AIが入れた項目：{f}。違っていたら直してください', fillNone: 'この文章から入れられる項目はありませんでした', fillNeed: '先に今日のことを書くか話してください',
     fillNoKey: 'AIコーチのキー（Gemini）が未設定です。「いつものAIで振り分け」を使うか、⚙︎設定でキーを入れてください',
     hwAsk: '前回の宿題「{h}」はどうだった？', approxLabel: 'だいたい', about: '約', best: '⭐ 過去一（自己ベスト）', bestPill: '過去一',
@@ -368,6 +387,7 @@ Split them into one record per surf session and return only JSON in the [Format]
 - メモの言い回しはできるだけ残す。1回の海に結びつかない内容（レベル・課題・目標・用具・思いなど）は profile に入れる`,
       impFormat: '【形式】（値の説明。分からない項目は省く）', impNotes: '【メモ】',
       fillIntro: `あなたはサーフィン記録アプリ「Nami Club」の入力係です。下の【メモ】は、サーファーが今日のセッションについて話した（書いた）内容です。1回分の記録として、【形式】のJSONだけを返してください（説明文やコードブロックは不要）。`,
+      voiceIntro: `あなたはサーフィン記録アプリ「Nami Club」の入力係です。添付の音声は、サーファーが今日のセッションについて話したものです。まず話した内容をそのまま "transcript" に書き起こしてください（話した言語のまま。日本語と英語が混ざっていてもそのまま。要約しない。「えーと」などの言いよどみだけ省く）。そのあと、その内容から他の項目を埋めてください。【形式】のJSONだけを返してください（説明文やコードブロックは不要）。`,
       fillRules: `【ルール】
 - 書いてあることだけを使う。言っていない項目は出力しない。数字を推測で作らない
 - 「くらい」「多分」など本数が概算なら、数字は入れて "approx": true にする
@@ -376,7 +396,7 @@ Split them into one record per surf session and return only JSON in the [Format]
 - 選択肢がある項目は、選択肢の言葉そのままで入れる`,
     },
     _impf: {
-      date: 'YYYY-MM-DD', dateNote: '日付の補足', start: '入水 HH:MM', end: '終了 HH:MM', spot: 'ポイント名', board: 'ボード',
+      transcript: '話した内容の書き起こし（そのまま）', date: 'YYYY-MM-DD', dateNote: '日付の補足', start: '入水 HH:MM', end: '終了 HH:MM', spot: 'ポイント名', board: 'ボード',
       period: '周期（秒）', forecast: '予報メモ', theme: 'その日のテーマ・練習したこと', ach: 'テーマの達成度 1〜5の数字',
       takeoffs: 'テイクオフに挑戦した回数（数字）', caught: '自分でパドルして波をキャッチした回数（数字）', approx: '本数が「くらい」「多分」など概算なら true、そうでなければ false', best: '「過去一」「自己ベスト」とはっきり言ったときだけ true', rides: '立って滑れた回数（数字）',
       waveTypeNote: '（A＝崩れる前の滑らかな波、B＝崩れた白波）', paddle: 'パドルの調子 1〜5（1=きつい 5=絶好調）',

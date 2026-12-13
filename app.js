@@ -517,32 +517,35 @@ form.addEventListener('change', e => { if (['date', 'start', 'end', 'spot'].incl
 form.addEventListener('click', e => { if (e.target.closest('[data-pick="spot"],[data-near]')) scheduleCond(); });
 
 /* ⑤-4 話した（書いた）ことを、AIで項目に振り分ける ― 取り込み機能と同じ仕組み。確定と概算を分け、書いていないことは入れない */
-function fillPrompt(text) {
+function fillPrompt(text, voice) { // voice=true のときは、添付の音声から書き起こし（transcript）も作ってもらう
   const ch = k => OPT[k].map(optL).join(' / '), d = k => TX._impf?.[k] ?? EN._impf?.[k] ?? '';
-  return `${pt('fillIntro')}
+  return `${pt(voice ? 'voiceIntro' : 'fillIntro')}
 
 ${pt('fillRules', { date: form.date.value, start: form.start.value || '-', theme: form.theme.value || '-' })}
 
 ${pt('impFormat')}
-{"start":"${d('start')}", "end":"${d('end')}", "rides":"${d('rides')}", "caught":"${d('caught')}", "takeoffs":"${d('takeoffs')}", "approx":"${d('approx')}",
+{${voice ? `"transcript":"${d('transcript')}", ` : ''}"spot":"${d('spot')}", "start":"${d('start')}", "end":"${d('end')}", "rides":"${d('rides')}", "caught":"${d('caught')}", "takeoffs":"${d('takeoffs')}", "approx":"${d('approx')}",
  "ach":"${d('ach')}", "rate":"${d('rate')}", "best":"${d('best')}", "longestSec":"${d('longestSec')}", "waveType":"${ch('waveType')} ${d('waveTypeNote')}",
  "falls":["${d('falls')}: ${ch('falls')}"], "newSkill":"${d('newSkill')}", "next":"${d('next')}", "body":"${d('body')}"}
 
-${pt('impNotes')}
-${text}`;
+${voice ? '' : pt('impNotes') + '\n' + text}`;
 }
 function applyFill(o) { // AIの答えをフォームに入れる（数字・時間は上書き、文章は空欄のときだけ）
   const r = cleanImport({ sessions: [{ date: form.date.value, ...o }] }).sessions[0] || {}, done = [];
   const setV = (k, v) => { form[k].value = v; done.push(t(k === 'rides' ? 'ridesF' : k)); };
   for (const k of ['start', 'end', 'rides', 'caught', 'takeoffs', 'longestSec']) if (r[k] != null) setV(k, r[k]);
   for (const k of ['newSkill', 'next', 'body']) if (r[k] && !form[k].value.trim()) setV(k, r[k]);
+  if (r.spot && !form.spot.value.trim() && !formPos) { // ポイントは空欄のときだけ。登録済みのポイントなら正式な名前にそろえる
+    const k = knownSpots().find(x => loose(x.name) === loose(r.spot) || loose(nameL(x.name)) === loose(r.spot));
+    setV('spot', k ? k.name : String(r.spot).trim()); markPicks();
+  }
   for (const k of ['ach', 'rate', 'waveType']) if (r[k] != null) { const el = form.querySelector(`input[name=${k}][value="${CSS.escape(String(r[k]))}"]`); if (el) { el.checked = true; done.push(t(k)); } }
   for (const v of r.falls || []) { const el = form.querySelector(`input[name=falls][value="${CSS.escape(v)}"]`); if (el) el.checked = true; }
   if (r.falls?.length) done.push(t('falls'));
   if (o.approx === true || o.approx === 'true') { form.countsApprox.checked = true; done.push(t('approxLabel')); }
   if (o.best === true || o.best === 'true') { form.best.checked = true; done.push(t('bestPill')); }
   $('fillMsg').textContent = done.length ? t('fillDone', { f: done.join(t('listSep')) }) : t('fillNone');
-  saveDraft(); scheduleCond();
+  saveDraft(); scheduleCond(); showMissing();
 }
 $('aiFill').addEventListener('click', async () => {
   const text = form.memo.value.trim(); if (!text) { $('fillMsg').textContent = t('fillNeed'); return; }
@@ -564,6 +567,107 @@ $('fillLoad').addEventListener('click', () => {
   applyFill(o); $('fillPaste').hidden = true; $('fillAnswer').value = '';
 });
 
+/* ⑤-5 🎙 話して振り返る ― 録音 → Gemini に送って、書き起こし（今日のこと）＋項目の振り分けを一度にする
+   ・音声は保存しない（文字にしたら捨てる）。電波がないときは端末（IndexedDB）に1つだけ置いておき、あとで文字にする
+   ・キーがないときは、キーボードのマイク（今日のこと）を使ってもらう */
+const VOICE_MAX = 300; // 最長5分（無料枠と送るサイズのため）
+let recNow = null; // 録音中の { mr: MediaRecorder, stream, chunks, t0, timer, cancel }
+const idb = (mode, fn) => new Promise((ok, ng) => { // 小さなIndexedDB：録音を1つだけ置く場所
+  const o = indexedDB.open('namilog', 1);
+  o.onupgradeneeded = () => o.result.createObjectStore('kv');
+  o.onerror = () => ng(o.error);
+  o.onsuccess = () => { const tx = o.result.transaction('kv', mode), st = tx.objectStore('kv'), r = fn(st); tx.oncomplete = () => ok(r?.result); tx.onerror = () => ng(tx.error); };
+});
+const voiceGet = () => idb('readonly', st => st.get('voice')).catch(() => null);
+const voiceSet = v => idb('readwrite', st => v ? st.put(v, 'voice') : st.delete('voice')).catch(() => {});
+// 話すことガイド：まだ空欄の項目に合わせて質問を変える
+function drawGuide() {
+  const last = sorted()[0], g = [];
+  if (!editing && last?.next && !form.querySelector('input[name=ach]:checked')) g.push(t('gHw', { h: last.next }));
+  if (!form.start.value || !form.end.value) g.push(t('gTime'));
+  if (!form.spot.value.trim() && !formPos) g.push(t('gSpot'));
+  if (!form.rides.value || !form.caught.value) g.push(t('gCount'));
+  g.push(t('gGood'));
+  if (!form.next.value.trim()) g.push(t('gNext'));
+  if (!form.body.value.trim()) g.push(t('gBody'));
+  if (!form.querySelector('input[name=rate]:checked')) g.push(t('gRate'));
+  $('recGuide').innerHTML = g.map(x => `<li>${esc(x)}</li>`).join('');
+}
+// 抜けている主な項目を知らせる（振り分けのあと）
+function showMissing() {
+  if (form.hidden) return;
+  const m = [], last = sorted()[0];
+  if (!form.start.value) m.push(t('start'));
+  if (!form.end.value) m.push(t('end'));
+  if (!form.spot.value.trim() && !formPos) m.push(t('spot'));
+  if (!form.rides.value) m.push(t('ridesF'));
+  if (!form.caught.value) m.push(t('caught'));
+  if (!editing && last?.next && !form.querySelector('input[name=ach]:checked')) m.push(t('ach'));
+  if (!form.querySelector('input[name=rate]:checked')) m.push(t('rate'));
+  $('missMsg').hidden = false;
+  $('missMsg').textContent = m.length ? t('missing', { f: m.join(t('listSep')) }) : t('allSet');
+  $('recBtn').textContent = t('recMore');
+}
+form.addEventListener('change', () => { if (!$('missMsg').hidden) showMissing(); });
+function recUI(on) { $('recBtn').hidden = on; $('recLive').hidden = !on; }
+async function showPending() { // まだ文字にしていない録音があれば知らせる
+  const v = await voiceGet();
+  $('recPend').hidden = !v;
+  if (v) $('recPendMsg').textContent = t('recPendAgain', { s: v.secs });
+  return v;
+}
+$('recBtn').addEventListener('click', async () => {
+  $('recMsg').textContent = '';
+  if (!store.get('namilog-gkey')) { $('recMsg').textContent = t('recNoKey'); form.memo.focus(); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { $('recMsg').textContent = t('recNoMic'); return; }
+  // iPhone(Safari) は mp4、Chrome は webm。使える形を選ぶ
+  const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(x => window.MediaRecorder?.isTypeSupported?.(x)) || '';
+  const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+  recNow = { mr, stream, chunks: [], t0: Date.now(), cancel: false };
+  mr.ondataavailable = e => { if (e.data.size) recNow.chunks.push(e.data); };
+  mr.onstop = () => onRecStop();
+  mr.start(1000);
+  drawGuide(); recUI(true);
+  const tick = () => { const sec = Math.floor((Date.now() - recNow.t0) / 1000); $('recTime').textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; if (sec >= VOICE_MAX) mr.stop(); };
+  tick(); recNow.timer = setInterval(tick, 500);
+});
+$('recStop').addEventListener('click', () => { if (recNow?.mr.state === 'recording') recNow.mr.stop(); });
+$('recCancel').addEventListener('click', () => { if (recNow) { recNow.cancel = true; if (recNow.mr.state === 'recording') recNow.mr.stop(); } });
+async function onRecStop() {
+  const r = recNow; recNow = null; if (!r) return;
+  clearInterval(r.timer); r.stream.getTracks().forEach(x => x.stop()); recUI(false); // マイクを切る
+  if (r.cancel) return;
+  const secs = Math.round((Date.now() - r.t0) / 1000), blob = new Blob(r.chunks, { type: r.mr.mimeType || r.chunks[0]?.type || 'audio/mp4' });
+  if (secs < 2 || !blob.size) { $('recMsg').textContent = t('recShort'); return; }
+  await voiceSet({ blob, type: blob.type, secs, date: form.date.value, at: Date.now() }); // 先に端末に置く（途中で失敗しても消えない）
+  if (!navigator.onLine) { $('recMsg').textContent = t('recSaved', { s: secs }); showPending(); return; }
+  runVoice();
+}
+async function runVoice() { // 置いてある録音を文字にして、項目に振り分ける。うまくいったら録音は捨てる
+  const v = await voiceGet(); if (!v) return;
+  if (!store.get('namilog-gkey')) { $('recMsg').textContent = t('recNoKey'); return; }
+  $('recPend').hidden = true; $('recBtn').disabled = true; $('recMsg').textContent = t('recWorking');
+  try {
+    const mime = (v.type || 'audio/mp4').split(';')[0];
+    const o = parseJson(await askGemini([{ text: fillPrompt('', true) }, { inline_data: { mime_type: mime, data: await toB64(v.blob) } }]));
+    if (!o) throw new Error(t('impUnread'));
+    const said = String(o.transcript || '').trim();
+    if (said) { form.memo.value = form.memo.value.trim() ? form.memo.value.trim() + '\n' + said : said; } // 2回目以降は後ろに足す
+    applyFill(o);
+    await voiceSet(null);
+    $('recMsg').textContent = said ? t('recDone') : t('fillNone');
+  } catch (e) {
+    $('recMsg').textContent = isNetErr(e) ? t('recSaved', { s: v.secs }) : t('recFail', { e: (e.message || '').slice(0, 120) });
+    showPending();
+  }
+  $('recBtn').disabled = false;
+}
+$('recRun').addEventListener('click', runVoice);
+$('recDrop').addEventListener('click', async () => { await voiceSet(null); $('recPend').hidden = true; $('recMsg').textContent = ''; });
+addEventListener('online', async () => { if (!form.hidden && !recNow && await voiceGet()) runVoice(); }); // 電波が戻ったら自動で文字にする
+
 const DRAFT = 'namilog-draft';
 function saveDraft() { if (form.hidden || editing) return; store.set(DRAFT, JSON.stringify(readForm())); }
 form.addEventListener('input', saveDraft); form.addEventListener('change', saveDraft);
@@ -582,6 +686,7 @@ function openForm(rec) {
   formPos = base.pos || null; formCond = base.cond || null; condKey = formCond ? condKeyOf() : '';
   $('nearPicks').innerHTML = ''; $('posMsg').textContent = formPos?.src === 'gps' || formPos?.src === 'map' ? t('posSet', { lat: formPos.lat, lng: formPos.lng }) : '';
   $('fillMsg').textContent = ''; $('fillPaste').hidden = true;
+  $('recMsg').textContent = ''; $('missMsg').hidden = true; $('recBtn').textContent = t('recStart'); $('recBtn').disabled = false; recUI(false); showPending();
   // 宿題のワンタップ：前回の宿題があれば「どうだった？」と聞く（答え＝今日のテーマの達成度）
   const hwq = !rec && last?.next ? last.next : '';
   $('achLegend').textContent = hwq ? t('hwAsk', { h: hwq }) : t('ach');
@@ -596,6 +701,7 @@ function openForm(rec) {
   form.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function closeForm(saved) {
+  if (recNow) { recNow.cancel = true; if (recNow.mr.state === 'recording') recNow.mr.stop(); } // 録音中に閉じたら録音をやめる
   if (!saved && !editing) { /* 下書きは残す（写真も残す） */ }
   if (!saved && editing) dropMedia(formMedia.filter(m => !origMedia.some(o => o.path === m.path)));
   form.hidden = true; editing = null; formMedia = []; origMedia = [];
@@ -1007,7 +1113,7 @@ ${pt('impRules', { today: today() })}
 
 ${pt('impFormat')}
 {"sessions":[{
- "date":"${d('date')}", "dateNote":"${d('dateNote')}", "start":"${d('start')}", "end":"${d('end')}", "timeOfDay":"${ch('timeOfDay')}",
+ "date":"${d('date')}", "dateNote":"${d('dateNote')}", "spot":"${d('spot')}", "start":"${d('start')}", "end":"${d('end')}", "timeOfDay":"${ch('timeOfDay')}",
  "spot":"${d('spot')}", "board":"${d('board')}", "stance":"${ch('stance')}", "weather":"${ch('weather')}", "sizeFt":"${ch('sizeFt')}",
  "swellDir":"${ch('swellDir')}", "period":"${d('period')}", "wind":"${ch('wind')}", "windStr":"${ch('windStr')}", "tide":"${ch('tide')}", "forecast":"${d('forecast')}",
  "theme":"${d('theme')}", "ach":"${d('ach')}", "takeoffs":"${d('takeoffs')}", "caught":"${d('caught')}", "rides":"${d('rides')}",
