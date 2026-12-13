@@ -89,6 +89,9 @@ window.NAMILOG_I18N = {
     talkHint: 'What you say with 🎙 lands here. You can also type, or use the keyboard mic, then “Fill in with AI coach”.',
     aiFill: 'Fill in with AI coach', chatFill: 'Fill in with your own AI',
     fillPasteHelp: '① Instructions copied → paste them into your own AI (ChatGPT, Claude, Gemini…)<br>② Paste its whole answer (starts with { ) below and tap "Load"',
+    thinking: 'Thinking…', memoMic: '🎙 Talk', recHeard: 'What I heard (fix anything that’s wrong)', recApply: 'Use this', recRetry: 'Talk again',
+    recWill: 'Will fill in: {f}', recWillNone: 'Only the text will be added (no fields found).', recUnclear: 'Couldn’t hear it clearly, so nothing was added. Try again somewhere quieter, with the phone close to your mouth.',
+    geoGuess: 'Not a saved spot — guessed from the map search: {n}. If it’s wrong, use 📍 or 🗺.', geoNone: 'Couldn’t find this place. Use 📍 or 🗺 to get waves and wind.', nearPlace: 'Name of this place:',
     recStart: '🎙 Talk about today', recMore: '🎙 Add more by voice', recStop: '⏹ Done talking', recCancel: 'Cancel', recMax: 'up to 5 min',
     guideTitle: 'Just talk — any order is fine', gHw: 'How did your homework go? “{h}”', gTime: 'When did you go in and out?', gSpot: 'Where did you surf?',
     gCount: 'How many waves did you ride standing up? How many did you catch by your own paddling?', gGood: 'What went well? What went wrong, and why?',
@@ -205,7 +208,7 @@ Split them into one record per surf session and return only JSON in the [Format]
 - Keep the user’s own wording as much as possible, in the language of the notes. Content not tied to a single session (level, challenges, goals, gear, feelings…) goes into "profile".`,
       impFormat: '[Format] (descriptions of the values; omit unknown fields)', impNotes: '[Notes]',
       fillIntro: `You fill in one surf session record for the app "Nami Club" from what the surfer said or wrote about today. Return only JSON in the [Format] below (no explanation, no code block).`,
-      voiceIntro: `You fill in one surf session record for the app "Nami Club". The attached audio is the surfer talking about today's session. First write down exactly what they said as "transcript" (in the language(s) they spoke, mixed languages as-is, no summary; drop only fillers like "uh"). Then fill in the other fields from it. Return only JSON in the [Format] below (no explanation, no code block).`,
+      voiceIntro: `You fill in one surf session record for the app "Nami Club". The attached audio is the surfer talking about today's session. First write down exactly what they said as "transcript" (in the language(s) they spoke, mixed languages as-is, no summary; drop only fillers like "uh"). Never guess words you can't hear: write (inaudible) instead. Add "clear": false if most of it can't be understood or it is only noise or unrelated talk — then leave the other fields out. Then fill in the other fields from it. Return only JSON in the [Format] below (no explanation, no code block).`,
       fillRules: `[Rules]
 - Only use what is in the text. Omit anything not said. Never guess numbers.
 - If counts are said roughly ("about", "maybe", "くらい"), still give the number and set "approx": true.
@@ -299,6 +302,9 @@ Split them into one record per surf session and return only JSON in the [Format]
     talkHint: '🎙で話した内容はここに入ります。文字やキーボードのマイクで書いて「AIで項目に振り分け」でもOK',
     aiFill: 'AIコーチで振り分け', chatFill: 'いつものAIで振り分け',
     fillPasteHelp: '① 指示書をコピーしました → ChatGPT・Claude・Geminiなど、いつものAIに貼り付け<br>② 返ってきた答え（{ で始まる文字）を全部コピーして下に貼り、「読み込む」',
+    thinking: '考え中…', memoMic: '🎙 話す', recHeard: '聞き取った内容（違うところは直せます）', recApply: 'これで入れる', recRetry: 'もう一度話す',
+    recWill: '入る項目：{f}', recWillNone: '入る項目はありません（文だけ「今日のこと」に入ります）', recUnclear: 'うまく聞き取れなかったので、何も入れませんでした。静かな場所で、スマホを口に近づけてもう一度どうぞ',
+    geoGuess: '登録していないポイントなので、地図検索で場所を推定しました：{n}。違っていたら📍か🗺で直してください', geoNone: 'この場所が見つかりませんでした。📍か🗺で場所を決めると、波・風を取得します', nearPlace: 'この場所の名前：',
     recStart: '🎙 話して振り返る', recMore: '🎙 追加で話す', recStop: '⏹ 話し終わった', recCancel: 'やめる', recMax: '最長5分',
     guideTitle: '思いつくままに、順番はバラバラでOK', gHw: '前回の宿題「{h}」はどうだった？', gTime: '何時から何時まで入った？', gSpot: 'どこで入った？',
     gCount: '何本立って滑れた？ 自分でパドルしてキャッチできたのは？', gGood: 'うまくいったこと、失敗したことと、その原因は？',
@@ -387,7 +393,7 @@ Split them into one record per surf session and return only JSON in the [Format]
 - メモの言い回しはできるだけ残す。1回の海に結びつかない内容（レベル・課題・目標・用具・思いなど）は profile に入れる`,
       impFormat: '【形式】（値の説明。分からない項目は省く）', impNotes: '【メモ】',
       fillIntro: `あなたはサーフィン記録アプリ「Nami Club」の入力係です。下の【メモ】は、サーファーが今日のセッションについて話した（書いた）内容です。1回分の記録として、【形式】のJSONだけを返してください（説明文やコードブロックは不要）。`,
-      voiceIntro: `あなたはサーフィン記録アプリ「Nami Club」の入力係です。添付の音声は、サーファーが今日のセッションについて話したものです。まず話した内容をそのまま "transcript" に書き起こしてください（話した言語のまま。日本語と英語が混ざっていてもそのまま。要約しない。「えーと」などの言いよどみだけ省く）。そのあと、その内容から他の項目を埋めてください。【形式】のJSONだけを返してください（説明文やコードブロックは不要）。`,
+      voiceIntro: `あなたはサーフィン記録アプリ「Nami Club」の入力係です。添付の音声は、サーファーが今日のセッションについて話したものです。まず話した内容をそのまま "transcript" に書き起こしてください（話した言語のまま。日本語と英語が混ざっていてもそのまま。要約しない。「えーと」などの言いよどみだけ省く）。聞き取れない部分は推測で埋めず「（聞き取れず）」と書く。ほとんど聞き取れない・雑音だけ・サーフィンと関係ない話なら "clear": false にして、他の項目は出さない。そのあと、その内容から他の項目を埋めてください。【形式】のJSONだけを返してください（説明文やコードブロックは不要）。`,
       fillRules: `【ルール】
 - 書いてあることだけを使う。言っていない項目は出力しない。数字を推測で作らない
 - 「くらい」「多分」など本数が概算なら、数字は入れて "approx": true にする

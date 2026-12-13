@@ -59,7 +59,11 @@ h2{font-size:21px;line-height:1.25;margin:0 0 12px;font-weight:900}
 /* 🎙 話して振り返る */
 .voice{display:grid;gap:10px;background:var(--sand);border-radius:16px;padding:12px}
 .voice p{margin:0}#recLive{display:grid;gap:10px}#recPend{display:grid;gap:8px}
-#recStop{background:var(--sea)}
+#recStop{background:var(--sea)}#recReview{display:grid;gap:8px}#recReview textarea{width:100%;font-size:16px;border-radius:12px;border:1px solid var(--line);padding:10px;background:var(--paper)}
+/* 押したときに色が変わる／処理中 */
+.btn:active,.big:active,.picks button:active,.locbtns button:active{filter:brightness(.88);transform:scale(.97)}
+.btn.busy,.big.busy{background:var(--teal);border-color:var(--teal);color:#fff;opacity:.85;cursor:progress;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.55}}
 .rectime{display:flex;align-items:center;gap:8px;font-size:20px}.rectime small{font-size:12px;color:var(--mute)}
 .rectime .dot{width:12px;height:12px;border-radius:50%;background:var(--coral);animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.25}}
@@ -282,6 +286,13 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
               <button class="btn" type="button" id="recCancel" data-i18n="recCancel">やめる</button>
             </div>
             <div id="recPend" hidden><p id="recPendMsg"></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" type="button" id="recRun" data-i18n="recRun">文字にする</button><button class="btn" type="button" id="recDrop" data-i18n="recDrop">捨てる</button></div></div>
+            <div id="recReview" hidden>
+              <p class="subh" data-i18n="recHeard">聞き取った内容（違うところは直せます）</p>
+              <textarea id="recText" rows="5"></textarea>
+              <p class="hint" id="recFields"></p>
+              <button class="btn pri" type="button" id="recApply" data-i18n="recApply">これで入れる</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="recRetry" data-i18n="recRetry">もう一度話す</button><button class="btn" type="button" id="recDiscard" data-i18n="recDrop">捨てる</button></div>
+            </div>
             <p class="hint" id="recMsg" aria-live="polite"></p>
             <p class="miss" id="missMsg" aria-live="polite" hidden></p>
           </div>
@@ -302,7 +313,7 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
             <fieldset id="feelSet" hidden><legend data-i18n="feel">体感はどうだった？</legend><div class="chips" data-chips="feel"></div></fieldset></div>
           <label class="f"><span data-i18n="talk">今日のこと</span><textarea name="memo" rows="4" data-i18n-ph="talkPh"></textarea></label>
           <p class="hint" data-i18n="talkHint">キーボードのマイクで話すだけでOK。</p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="aiFill" data-i18n="aiFill">AIで項目に振り分け</button><button class="btn" type="button" id="chatFill" data-i18n="chatFill">いつものAIで振り分け</button></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="memoMic" data-i18n="memoMic">🎙 話す</button><button class="btn" type="button" id="aiFill" data-i18n="aiFill">AIで項目に振り分け</button><button class="btn" type="button" id="chatFill" data-i18n="chatFill">いつものAIで振り分け</button></div>
           <div class="paste" id="fillPaste" hidden><p data-i18n-html="fillPasteHelp"></p><textarea id="fillAnswer" data-i18n-ph="pastePh"></textarea><button class="btn pri" type="button" id="fillLoad" data-i18n="impLoad">読み込む</button></div>
           <p class="hint" id="fillMsg" aria-live="polite"></p>
           <!-- 宿題のワンタップ：前回の宿題がどれくらいできたか＝今日のテーマの達成度 -->

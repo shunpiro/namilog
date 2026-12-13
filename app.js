@@ -353,6 +353,41 @@ async function setPos(lat, lng, src) {
   // すぐ近く（400m以内）にポイントがあれば、その名前に合わせる。いま入っている名前の場所がピンから遠い（前回の場所のまま等）ときも置き換える
   const cur = spotPos(form.spot.value);
   if (list[0] && list[0].d < 400 && (!form.spot.value.trim() || (cur && distM(formPos, cur) > 600))) { form.spot.value = list[0].name; markPicks(); $('posMsg').textContent += ' → ' + nameL(list[0].name); }
+  else if (src !== 'search' && !form.spot.value.trim()) { // 近くにポイントがない → この場所の地名を候補に出す
+    try {
+      const pn = await placeName(formPos.lat, formPos.lng);
+      if (pn && !list.some(x => loose(x.name) === loose(pn))) $('nearPicks').insertAdjacentHTML('beforeend', `<button type="button" data-near="${esc(pn)}">📍 ${esc(pn)}</button>`);
+      if (pn && !list.length) $('nearPicks').querySelector('.near-l').textContent = t('nearPlace');
+    } catch (e) {}
+  }
+}
+// 登録していないポイント名を打ったとき：地名検索（Nominatim）で場所を推定してピンにする → 波・風・潮も取れる
+// 前に入った場所の近く（±1.5°）を先に探し、なければ世界中から探す。違っていたら📍か🗺で直せる
+async function guessSpot() {
+  const name = form.spot.value.trim();
+  if (!name || (formPos && formPos.src !== 'search') || spotPos(name) || offline || !navigator.onLine) return;
+  const near = sorted().find(x => x.pos)?.pos || knownSpots()[0], d = 1.5;
+  const u = vb => `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(name)}&format=jsonv2&limit=1&accept-language=${lang}${vb}`;
+  try {
+    let j = near ? await getJSON(u(`&bounded=1&viewbox=${near.lng - d},${near.lat + d},${near.lng + d},${near.lat - d}`)) : [];
+    if (!j.length) { await wait(1100); j = await getJSON(u('')); } // Nominatim は1秒に1回まで
+    if (form.spot.value.trim() !== name || (formPos && formPos.src !== 'search')) return; // 待っている間に変わった
+    if (!j.length) { formPos = null; $('posMsg').textContent = t('geoNone'); renderCond(''); return; }
+    await setPos(+j[0].lat, +j[0].lon, 'search');
+    $('posMsg').textContent = t('geoGuess', { n: j[0].display_name.split(',').slice(0, 3).join(',') });
+  } catch (e) {}
+}
+form.addEventListener('change', e => {
+  if (e.target.name !== 'spot') return;
+  if (formPos?.src === 'search') formPos = null; // 名前を変えたら、前の推定ピンは外す
+  guessSpot();
+});
+// ピンの場所の地名（近くにポイントがないとき、名前の候補として出す）
+async function placeName(lat, lng) {
+  const j = await getJSON(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=jsonv2&zoom=16&accept-language=${lang}`);
+  const a = j.address || {};
+  const own = ['highway', 'building', 'shop', 'amenity', 'office'].includes(j.category) ? '' : j.name; // 道路・建物・店の名前は使わない
+  return a.beach || a.natural || own || a.leisure || a.suburb || a.neighbourhood || a.quarter || a.village || a.town || a.city || '';
 }
 $('nearPicks').addEventListener('click', e => { const b = e.target.closest('[data-near]'); if (!b) return; form.spot.value = b.dataset.near; markPicks(); saveDraft(); });
 $('gpsBtn').addEventListener('click', () => {
@@ -516,6 +551,11 @@ function scheduleCond() { // 場所・日付・時間が変わったら、少し
 form.addEventListener('change', e => { if (['date', 'start', 'end', 'spot'].includes(e.target.name)) scheduleCond(); });
 form.addEventListener('click', e => { if (e.target.closest('[data-pick="spot"],[data-near]')) scheduleCond(); });
 
+// 処理中のボタン：色を変えて「考え中…」にし、押せないようにする（終わったら元に戻す）
+function busy(b, on) {
+  if (on) { b.dataset.label = b.textContent; b.textContent = t('thinking'); } else if (b.dataset.label) b.textContent = b.dataset.label;
+  b.disabled = on; b.classList.toggle('busy', on);
+}
 /* ⑤-4 話した（書いた）ことを、AIで項目に振り分ける ― 取り込み機能と同じ仕組み。確定と概算を分け、書いていないことは入れない */
 function fillPrompt(text, voice) { // voice=true のときは、添付の音声から書き起こし（transcript）も作ってもらう
   const ch = k => OPT[k].map(optL).join(' / '), d = k => TX._impf?.[k] ?? EN._impf?.[k] ?? '';
@@ -550,10 +590,10 @@ function applyFill(o) { // AIの答えをフォームに入れる（数字・時
 $('aiFill').addEventListener('click', async () => {
   const text = form.memo.value.trim(); if (!text) { $('fillMsg').textContent = t('fillNeed'); return; }
   if (!store.get('namilog-gkey')) { $('fillMsg').textContent = t('fillNoKey'); return; }
-  const b = $('aiFill'); b.disabled = true; $('fillMsg').textContent = t('impWorking');
+  const b = $('aiFill'); busy(b, true); $('fillMsg').textContent = t('impWorking');
   try { const o = parseJson(await askGemini([{ text: fillPrompt(text) }])); if (!o) throw new Error(t('impUnread')); applyFill(o); }
   catch (e) { $('fillMsg').textContent = t('impFail', { e: (e.message || '').slice(0, 120) }); }
-  b.disabled = false;
+  busy(b, false);
 });
 $('chatFill').addEventListener('click', async () => {
   const text = form.memo.value.trim(); if (!text) { $('fillMsg').textContent = t('fillNeed'); return; }
@@ -648,22 +688,55 @@ async function onRecStop() {
 async function runVoice() { // 置いてある録音を文字にして、項目に振り分ける。うまくいったら録音は捨てる
   const v = await voiceGet(); if (!v) return;
   if (!store.get('namilog-gkey')) { $('recMsg').textContent = t('recNoKey'); return; }
-  $('recPend').hidden = true; $('recBtn').disabled = true; $('recMsg').textContent = t('recWorking');
+  $('recPend').hidden = true; busy($('recBtn'), true); $('recMsg').textContent = t('recWorking');
   try {
     const mime = (v.type || 'audio/mp4').split(';')[0];
     const o = parseJson(await askGemini([{ text: fillPrompt('', true) }, { inline_data: { mime_type: mime, data: await toB64(v.blob) } }]));
     if (!o) throw new Error(t('impUnread'));
-    const said = String(o.transcript || '').trim();
-    if (said) { form.memo.value = form.memo.value.trim() ? form.memo.value.trim() + '\n' + said : said; } // 2回目以降は後ろに足す
-    applyFill(o);
     await voiceSet(null);
-    $('recMsg').textContent = said ? t('recDone') : t('fillNone');
+    const said = String(o.transcript || '').trim();
+    if (!said || o.clear === false || o.clear === 'false') { $('recMsg').textContent = t('recUnclear'); } // 聞き取れない → 何も入れない
+    else showReview(o, said);
   } catch (e) {
     $('recMsg').textContent = isNetErr(e) ? t('recSaved', { s: v.secs }) : t('recFail', { e: (e.message || '').slice(0, 120) });
     showPending();
   }
-  $('recBtn').disabled = false;
+  busy($('recBtn'), false);
 }
+// 聞き取った内容の確認：文は直せる。「これで入れる」を押すまでフォームには入れない
+let review = null;
+function fillList(o) { // AIの答えのうち、フォームに入る項目を「入水 16:00」のように並べる
+  const r = cleanImport({ sessions: [{ date: form.date.value, ...o }] }).sessions[0] || {}, out = [];
+  const lab = { spot: 'spot', start: 'start', end: 'end', rides: 'ridesF', caught: 'caught', takeoffs: 'takeoffs', longestSec: 'longestSec', ach: 'ach', rate: 'rate', waveType: 'waveType', newSkill: 'newSkill', next: 'next', body: 'body' };
+  for (const [k, l] of Object.entries(lab)) if (r[k] != null && r[k] !== '') out.push(`${t(l)} ${k === 'waveType' ? optL(r[k]) : r[k]}`);
+  if (o.approx === true || o.approx === 'true') out.push(t('approxLabel'));
+  if (o.best === true || o.best === 'true') out.push(t('bestPill'));
+  return out;
+}
+function showReview(o, said) {
+  review = { o, said };
+  $('recText').value = said;
+  const f = fillList(o);
+  $('recFields').textContent = f.length ? t('recWill', { f: f.join(t('listSep')) }) : t('recWillNone');
+  $('recReview').hidden = false; $('recMsg').textContent = ''; $('recBtn').hidden = true;
+  $('recReview').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function closeReview() { review = null; $('recReview').hidden = true; $('recBtn').hidden = false; }
+$('recApply').addEventListener('click', async () => {
+  if (!review) return;
+  const text = $('recText').value.trim(), { o, said } = review;
+  if (!text) { closeReview(); return; }
+  form.memo.value = form.memo.value.trim() ? form.memo.value.trim() + '\n' + text : text; // 2回目以降は後ろに足す
+  if (text === said) { closeReview(); applyFill(o); $('recMsg').textContent = t('recDone'); return; }
+  // 文を直したときは、直した文でもう一度振り分ける（聞き間違いの数字を入れないため）
+  const b = $('recApply'); busy(b, true);
+  try { const o2 = parseJson(await askGemini([{ text: fillPrompt(text) }])); closeReview(); if (o2) applyFill(o2); $('recMsg').textContent = t('recDone'); }
+  catch (e) { closeReview(); $('recMsg').textContent = t('impFail', { e: (e.message || '').slice(0, 120) }); }
+  busy(b, false);
+});
+$('recRetry').addEventListener('click', () => { closeReview(); $('recBtn').click(); });
+$('recDiscard').addEventListener('click', () => { closeReview(); $('recMsg').textContent = ''; });
+$('memoMic').addEventListener('click', () => { $('voiceBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); if (!$('recBtn').hidden) $('recBtn').click(); });
 $('recRun').addEventListener('click', runVoice);
 $('recDrop').addEventListener('click', async () => { await voiceSet(null); $('recPend').hidden = true; $('recMsg').textContent = ''; });
 addEventListener('online', async () => { if (!form.hidden && !recNow && await voiceGet()) runVoice(); }); // 電波が戻ったら自動で文字にする
@@ -686,7 +759,7 @@ function openForm(rec) {
   formPos = base.pos || null; formCond = base.cond || null; condKey = formCond ? condKeyOf() : '';
   $('nearPicks').innerHTML = ''; $('posMsg').textContent = formPos?.src === 'gps' || formPos?.src === 'map' ? t('posSet', { lat: formPos.lat, lng: formPos.lng }) : '';
   $('fillMsg').textContent = ''; $('fillPaste').hidden = true;
-  $('recMsg').textContent = ''; $('missMsg').hidden = true; $('recBtn').textContent = t('recStart'); $('recBtn').disabled = false; recUI(false); showPending();
+  $('recMsg').textContent = ''; $('missMsg').hidden = true; $('recBtn').textContent = t('recStart'); busy($('recBtn'), false); $('recBtn').textContent = t('recStart'); closeReview(); recUI(false); showPending();
   // 宿題のワンタップ：前回の宿題があれば「どうだった？」と聞く（答え＝今日のテーマの達成度）
   const hwq = !rec && last?.next ? last.next : '';
   $('achLegend').textContent = hwq ? t('hwAsk', { h: hwq }) : t('ach');
