@@ -957,12 +957,20 @@ function drawWave() {
     return d + ` L${W + 30 + off},${pts[n - 1][1]}`; };
   const d = line(0), area = d + ` L${W + 30},${H} L-30,${H} Z`, back = line(step * .45) + ` L${W + 30 + step * .45},${H} L-30,${H} Z`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.innerHTML = `<defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2fd0c6"/><stop offset="1" stop-color="#0e7f99"/></linearGradient></defs>
-  <path d="${back}" fill="#1a6f99" opacity=".45" transform="translate(0,10)"/>
-  <path d="${area}" fill="url(#g1)"/><path d="${d}" fill="none" stroke="#d4f1f2" stroke-width="3" stroke-linecap="round"/>
+  // 色は時間帯の海（--sea2・--wav）→ 下で透明になって背景に溶ける。var() は style に書く（属性だと効かないため）
+  svg.innerHTML = `<defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--sea2)"/><stop offset="1" style="stop-color:var(--sea2);stop-opacity:0"/></linearGradient></defs>
+  <path d="${back}" style="fill:var(--wav)" opacity=".55" transform="translate(0,10)"/>
+  <path d="${area}" fill="url(#g1)"/><path d="${d}" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="3" stroke-linecap="round"/>
   ${real ? pts.map(([px, py]) => `<circle cx="${px}" cy="${py}" r="3.5" fill="#fff"/>`).join('') : ''}
-  <rect x="0" y="${H - 10}" width="${W}" height="10" fill="var(--bg)"/>`;
+`;
 }
+// 時間帯（早朝 4〜10時／昼 10〜16時／夕方・夜 それ以外）を <html data-tod> に付ける → CSS で空の色と差し色が変わる
+function setTod() {
+  const h = new Date().getHours(), tod = h >= 4 && h < 10 ? 'dawn' : h >= 10 && h < 16 ? 'day' : 'dusk';
+  document.documentElement.dataset.tod = tod;
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', { dawn: '#24345E', day: '#2E8FD0', dusk: '#2E1A4A' }[tod]);
+}
+setTod(); setInterval(setTod, 10 * 60 * 1000); // 10分ごとに確かめる
 new ResizeObserver(drawWave).observe(fig);
 
 /* ⑧ AIコーチ ― 記録とプロフィールを「指示書（prompt）」にまとめて、Gemini（自動）か いつものAI（コピペ）に渡す

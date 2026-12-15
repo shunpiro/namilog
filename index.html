@@ -15,13 +15,27 @@
 <link rel="manifest" href="manifest.webmanifest">
 <style>
 /* ===== 【CSS】見た目のルール。ここの色を変えるとアプリ全体の色が変わります ===== */
+/* 2026-12-14 デザイン刷新（A×C 融合）：iPhone の設定でライト／ダークが自動で切り替わる。
+   上の空の色と差し色（--acc）は、いまの時間帯（app.js が <html data-tod="dawn|day|dusk"> を付ける）で変わる */
 :root{color-scheme:light dark;
---bg:light-dark(#f3f7f8,#06131a);--paper:light-dark(#fff,#0d212b);
---ink:light-dark(#0c1f2c,#e7f0f5);--mute:light-dark(#4f6573,#98b0bf);
---line:light-dark(#d8e2e8,#1d3a48);--chip:light-dark(#eef4f6,#12303c);
---sea:#0a3550;--teal:light-dark(#0e9aa7,#2fd0c6);--foam:#d4f1f2;
---coral:light-dark(#e2553f,#ff7b5d);--sand:light-dark(#fff3e6,#2a1f17);
+--bg:light-dark(#F4F1EA,#07121D);--paper:light-dark(#FBFAF6,#0E1E2C);
+--ink:light-dark(#10202C,#EAF3F8);--mute:light-dark(#45606E,#9DB3C2);
+--line:light-dark(rgba(16,32,44,.12),rgba(255,255,255,.13));--chip:light-dark(rgba(255,255,255,.5),rgba(255,255,255,.07));
+--field:light-dark(rgba(255,255,255,.7),rgba(0,0,0,.22));
+/* ガラス：ライトは白を35〜44%、ダークは白を8%だけ重ねて、後ろをぼかす */
+--glass:light-dark(rgba(255,255,255,.44),rgba(255,255,255,.08));--glass2:light-dark(rgba(255,255,255,.5),rgba(255,255,255,.14));
+--glass-bd:light-dark(rgba(255,255,255,.9),rgba(255,255,255,.16));
+--shadow:0 10px 30px rgba(16,32,44,.12);
+--sea:#0a3550;--foam:#fff;
+--coral:light-dark(#D9483A,#ff7b5d);
+/* 時間帯の色（ふだんは昼。下の [data-tod] で上書き） */
+--sky1:#2E8FD0;--sky2:#7CC8EA;--sky3:#CFEFF6;--sun:#FFF6D8;--sea2:#1E9AAE;--wav:#167F94;--sunx:78%;--suny:20px;
+--acc:light-dark(#0B8C93,#5EE6DA);--on-acc:light-dark(#fff,#07121D);
+--teal:var(--acc);--sand:color-mix(in srgb,var(--acc) 13%,transparent);
 --safe-t:env(safe-area-inset-top);--safe-b:env(safe-area-inset-bottom)}
+@media(prefers-color-scheme:dark){:root{--shadow:0 10px 30px rgba(0,0,0,.28)}}
+:root[data-tod=dawn]{--sky1:#24345E;--sky2:#E3876E;--sky3:#FFD3A0;--sun:#FFE7B8;--sea2:#2A5C78;--wav:#1E4A64;--sunx:22%;--suny:225px;--acc:light-dark(#D9661C,#FFB067)}
+:root[data-tod=dusk]{--sky1:#2E1A4A;--sky2:#C85A78;--sky3:#FFB070;--sun:#FFE0A8;--sea2:#5A3462;--wav:#3E2650;--sunx:72%;--suny:225px;--acc:light-dark(#D23F74,#FF8FB4)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;overflow-x:clip;overscroll-behavior-y:none}
@@ -227,7 +241,50 @@ legend{font-size:14px;color:var(--mute);font-weight:600;margin-bottom:6px;paddin
 .lb.on{display:grid}
 .lb img,.lb video{max-width:100%;max-height:85dvh;border-radius:10px}
 .lb button{position:absolute;top:calc(12px + var(--safe-t));right:12px;width:46px;height:46px;border-radius:50%;border:0;background:#fff;color:#0c1f2c;font-size:22px}
+
+/* ===== デザイン刷新（A×C 融合）ここから。上のルールを上書きする ===== */
+/* 数字は Space Grotesk（読み込めないときは普通の字） */
+.top h1 span,.stat b,.when b,.rectime b,.num{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.01em}
+/* 背景：ぼんやりした海の色の光（ガラスが透けて見えるように） */
+body{background:radial-gradient(120% 60% at 0% 55%,color-mix(in srgb,var(--sea2) 22%,transparent),transparent 60%),
+  radial-gradient(90% 50% at 100% 90%,color-mix(in srgb,var(--acc) 16%,transparent),transparent 60%),var(--bg);background-color:var(--bg)}
+/* 上部：時間帯の空 → 下で背景の色に溶ける */
+.top{position:relative;overflow:hidden;background:linear-gradient(180deg,var(--sky1) 0%,var(--sky2) 48%,var(--sky3) 82%,transparent 100%)}
+.top::before{content:"";position:absolute;left:var(--sunx);top:calc(var(--suny) + var(--safe-t));width:80px;height:80px;margin-left:-40px;border-radius:50%;background:var(--sun);opacity:.9;box-shadow:0 0 60px var(--sun)}
+.top>.wrap{position:relative}
+/* 下の波（うねりの絵）は下にいくほど透明に → 背景との境目を出さない */
+.fig{-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
+.top h1{font-size:26px;font-weight:700;text-shadow:0 1px 10px rgba(0,0,0,.25)}
+.gear,.glassbtn{border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.18);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+/* 上部の数字はガラスのタイル */
+.stat{padding:10px 12px;border-radius:18px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);text-shadow:0 1px 8px rgba(0,0,0,.25)}
+.stat b{font-weight:700}.stat span{color:rgba(255,255,255,.92)}
+.figcap{color:rgba(255,255,255,.9);text-shadow:0 1px 6px rgba(0,0,0,.3)}
+/* カード＝ガラス */
+.card{background:var(--glass);border:1px solid var(--glass-bd);border-radius:24px;box-shadow:var(--shadow);-webkit-backdrop-filter:blur(28px) saturate(1.6);backdrop-filter:blur(28px) saturate(1.6)}
+.login .card{background:light-dark(rgba(255,255,255,.62),rgba(7,18,29,.6))}
+h2{font-weight:800}
+/* 大きいボタン（記録する・🎙）＝丸いガラス＋差し色のふち */
+.big{border-radius:999px;min-height:60px;background:var(--glass2);color:var(--ink);border:1.5px solid var(--acc);box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.5);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+#recStop,.login .big{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
+.voice,.hw{background:var(--sand);border:1px solid color-mix(in srgb,var(--acc) 25%,transparent)}
+.hw{border-radius:18px}
+/* 差し色で塗るところは、文字の色も合わせる（ライトは白・ダークは紺） */
+.btn.pri,.btn.busy,.big.busy,.chips input:checked+span,.picks button.on,.langsw button.on,.pill,.hwc button.on{color:var(--on-acc)}
+.pill.best,.pill.wait,.pill.a,.pill.b{color:#fff}
+.btn,.mini,.picks button,.chips span,.stepper button,.langsw button{background:var(--chip);border-color:var(--line)}
+.btn,.picks button,.chips span{border-radius:999px}
+input[type=text],input[type=email],input[type=password],input[type=date],input[type=time],input[type=number],input[type=search],textarea,select{background:var(--field);border-color:var(--line)}
+#recReview textarea{background:var(--field)}
+.condbox,.miss,.paste{background:var(--chip);border:1px solid var(--line)}
+.coach{background:var(--chip)}
+/* 保存ボタンの帯もガラス */
+.actions{background:var(--glass2);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.sheet{background:var(--bg)}
+.toast{background:light-dark(#10202C,#EAF3F8);color:light-dark(#fff,#07121D)}
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap">
 </head>
 <body>
 
